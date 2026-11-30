@@ -1,7 +1,7 @@
 import type { CreateClientInput } from "@/services/clients";
 import { invokeCommand } from "@/services/tauri";
 
-export type AppointmentStatus = "scheduled" | "completed" | "cancelled";
+export type AppointmentStatus = "scheduled" | "completed" | "cancelled" | "missed";
 export type SessionPlanStatus = "active" | "completed" | "archived";
 export type DstDisambiguation = "earlier" | "later";
 
@@ -184,6 +184,28 @@ export async function cancelAppointment(
 
 export async function deleteAppointment(id: string): Promise<void> {
   return invokeCommand<void>("delete_appointment", { id });
+}
+
+export async function reconcileMissedAppointments(): Promise<
+  AppointmentDetail[]
+> {
+  return invokeCommand<AppointmentDetail[]>("reconcile_missed_appointments");
+}
+
+export async function listUnacknowledgedMissedAppointments(): Promise<
+  AppointmentDetail[]
+> {
+  return invokeCommand<AppointmentDetail[]>(
+    "list_unacknowledged_missed_appointments"
+  );
+}
+
+export async function acknowledgeMissedAppointments(
+  appointmentIds?: string[] | null
+): Promise<number> {
+  return invokeCommand<number>("acknowledge_missed_appointments", {
+    appointmentIds: appointmentIds ?? null,
+  });
 }
 
 export async function listSessionPlans(

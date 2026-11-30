@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowLeft,
   CalendarClock,
   CheckCircle2,
@@ -89,6 +90,8 @@ export function AppointmentDetailPage() {
   }
 
   const isScheduled = appointment.status === "scheduled";
+  const isMissed = appointment.status === "missed";
+  const canTakeAction = isScheduled || isMissed;
 
   const openReschedule = () => {
     setActionError(null);
@@ -170,11 +173,19 @@ export function AppointmentDetailPage() {
                 <h1 className="text-2xl font-semibold tracking-tight">
                   {appointment.client_name}
                 </h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium capitalize text-secondary-foreground">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
+                    appointment.status === "missed"
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      : "bg-secondary text-secondary-foreground"
+                  }`}
+                >
                   {appointment.status === "completed" ? (
                     <CheckCircle2 className="size-3.5 text-primary" />
                   ) : appointment.status === "cancelled" ? (
                     <XCircle className="size-3.5 text-muted-foreground" />
+                  ) : appointment.status === "missed" ? (
+                    <AlertTriangle className="size-3.5" />
                   ) : (
                     <Clock className="size-3.5" />
                   )}
@@ -188,16 +199,18 @@ export function AppointmentDetailPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {isScheduled && (
+              {canTakeAction && (
                 <>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditOpen(true)}
-                  >
-                    <Pencil className="size-3.5" />
-                    Edit
-                  </Button>
+                  {isScheduled && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditOpen(true)}
+                    >
+                      <Pencil className="size-3.5" />
+                      Edit
+                    </Button>
+                  )}
                   <Button variant="outline" size="sm" onClick={openReschedule}>
                     <CalendarClock className="size-3.5" />
                     Reschedule

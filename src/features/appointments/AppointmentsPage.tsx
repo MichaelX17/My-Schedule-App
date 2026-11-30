@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  AlertTriangle,
   Archive,
   CalendarClock,
   CheckCircle2,
@@ -37,6 +38,7 @@ import {
 
 const STATUS_TABS: { value: AppointmentStatus | "all"; label: string }[] = [
   { value: "scheduled", label: "Scheduled" },
+  { value: "missed", label: "Missed" },
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
   { value: "all", label: "All" },
@@ -52,6 +54,10 @@ export function AppointmentsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [createApptOpen, setCreateApptOpen] = useState(false);
+  const [createApptDefaults, setCreateApptDefaults] = useState<{
+    clientId?: string;
+    sessionPlanId?: string;
+  }>({});
   const [createPlanOpen, setCreatePlanOpen] = useState(false);
   const [confirmDeleteAppt, setConfirmDeleteAppt] =
     useState<AppointmentDetail | null>(null);
@@ -156,7 +162,12 @@ export function AppointmentsPage() {
               <FolderKanban className="size-4" />
               New Session Plan
             </Button>
-            <Button onClick={() => setCreateApptOpen(true)}>
+            <Button
+              onClick={() => {
+                setCreateApptDefaults({});
+                setCreateApptOpen(true);
+              }}
+            >
               <Plus className="size-4" />
               New Appointment
             </Button>
@@ -280,11 +291,19 @@ export function AppointmentsPage() {
                         <span className="font-medium text-sm">
                           {appt.client_name}
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground capitalize">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
+                            appt.status === "missed"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-secondary text-secondary-foreground"
+                          }`}
+                        >
                           {appt.status === "completed" ? (
                             <CheckCircle2 className="size-3 text-primary" />
                           ) : appt.status === "cancelled" ? (
                             <XCircle className="size-3 text-muted-foreground" />
+                          ) : appt.status === "missed" ? (
+                            <AlertTriangle className="size-3" />
                           ) : (
                             <Clock className="size-3" />
                           )}
@@ -393,15 +412,31 @@ export function AppointmentsPage() {
 
                     <div className="flex items-center gap-1.5 shrink-0">
                       {plan.status !== "archived" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={archiveSessionPlan.isPending}
-                          onClick={() => handleArchivePlan(plan.id)}
-                        >
-                          <Archive className="size-3.5" />
-                          Archive
-                        </Button>
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setCreateApptDefaults({
+                                clientId: plan.client_id,
+                                sessionPlanId: plan.id,
+                              });
+                              setCreateApptOpen(true);
+                            }}
+                          >
+                            <Plus className="size-3.5" />
+                            Add Session
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={archiveSessionPlan.isPending}
+                            onClick={() => handleArchivePlan(plan.id)}
+                          >
+                            <Archive className="size-3.5" />
+                            Archive
+                          </Button>
+                        </>
                       )}
                       <Button
                         variant="ghost"
@@ -430,29 +465,36 @@ export function AppointmentsPage() {
         <AppointmentFormDialog
           open={createApptOpen}
           mode="create"
+          defaultClientId={createApptDefaults.clientId}
+          defaultSessionPlanId={createApptDefaults.sessionPlanId}
           clients={activeClients}
           services={activeServices}
           sessionPlans={plans}
           businessTimezone={businessTimezone}
           isSubmitting={createAppointment.isPending}
-          onClose={() => setCreateApptOpen(false)}
+          onClose={() => {
+            setCreateApptOpen(false);
+            setCreateApptDefaults({});
+          }}
           onCreate={async (input) => {
             await createAppointment.mutateAsync(input);
           }}
         />
       )}
 
-      <SessionPlanFormDialog
-        open={createPlanOpen}
-        clients={activeClients}
-        services={activeServices}
-        businessTimezone={businessTimezone}
-        isSubmitting={createSessionPlanWithAppointments.isPending}
-        onClose={() => setCreatePlanOpen(false)}
-        onSubmit={async (values) => {
-          await createSessionPlanWithAppointments.mutateAsync(values);
-        }}
-      />
+      {createPlanOpen && (
+        <SessionPlanFormDialog
+          open={createPlanOpen}
+          clients={activeClients}
+          services={activeServices}
+          businessTimezone={businessTimezone}
+          isSubmitting={createSessionPlanWithAppointments.isPending}
+          onClose={() => setCreatePlanOpen(false)}
+          onSubmit={async (values) => {
+            await createSessionPlanWithAppointments.mutateAsync(values);
+          }}
+        />
+      )}
 
       {confirmDeleteAppt && (
         <div

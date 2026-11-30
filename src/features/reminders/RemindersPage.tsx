@@ -22,6 +22,7 @@ import {
   useMarkNotificationRead,
   useNotificationsList,
   useRunReminderCheckNow,
+  useSendTestNotification,
   useUpcomingReminders,
 } from "./hooks/useReminders";
 
@@ -84,10 +85,26 @@ export function RemindersPage() {
   const markAllRead = useMarkAllNotificationsRead();
   const dismiss = useDismissNotification();
   const runCheck = useRunReminderCheckNow();
+  const sendTest = useSendTestNotification();
 
   const unreadCount = notifications.filter(
     (n) => !n.is_read && !n.is_dismissed
   ).length;
+
+  const handleSendTestNotification = async () => {
+    setActionError(null);
+    setActionMessage(null);
+    try {
+      const result = await sendTest.mutateAsync();
+      if (result.delivered) {
+        setActionMessage(result.message);
+      } else {
+        setActionError(result.message);
+      }
+    } catch (err) {
+      setActionError(extractErrorMessage(err));
+    }
+  };
 
   const handleCheckNow = async () => {
     setActionError(null);
@@ -130,6 +147,15 @@ export function RemindersPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleSendTestNotification}
+              disabled={sendTest.isPending}
+            >
+              <Bell className="size-4" />
+              {sendTest.isPending ? "Sending..." : "Test Notification"}
+            </Button>
             <Button
               type="button"
               variant="outline"

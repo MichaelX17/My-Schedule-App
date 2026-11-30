@@ -66,6 +66,7 @@ fn tally_status(counts: &mut StatusCounts, status: &str) {
         "scheduled" => counts.scheduled += 1,
         "completed" => counts.completed += 1,
         "cancelled" => counts.cancelled += 1,
+        "missed" => counts.missed += 1,
         _ => {}
     }
 }
@@ -252,7 +253,7 @@ pub async fn get_dashboard_summary_at(
     .await?;
 
     let needs_outcome_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM appointments WHERE status = 'scheduled' AND end_utc <= ?1",
+        "SELECT COUNT(*) FROM appointments WHERE status = 'missed' OR (status = 'scheduled' AND end_utc <= ?1)",
     )
     .bind(&now_iso)
     .fetch_one(pool)
@@ -344,8 +345,10 @@ pub async fn get_operational_report_at(
             tally_status(day_counts, &row.status);
         }
 
-        // Cancelled appointments are excluded from active session minutes & clients served.
-        if row.status != AppointmentStatus::Cancelled.as_str() {
+        // Cancelled and missed appointments are excluded from active session minutes & clients served.
+        if row.status != AppointmentStatus::Cancelled.as_str()
+            && row.status != AppointmentStatus::Missed.as_str()
+        {
             total_active_minutes += (end_dt - start_dt).num_minutes().max(0);
             active_clients.insert(row.client_id.clone());
         }
@@ -358,11 +361,12 @@ pub async fn get_operational_report_at(
             scheduled: c.scheduled,
             completed: c.completed,
             cancelled: c.cancelled,
+            missed: c.missed,
             total: c.total,
         })
         .collect();
 
-    // Non-financial service usage from historical appointment-service snapshots (non-cancelled).
+    // Non-financial service usage from historical appointment-service snapshots (non-cancelled/missed).
     let service_rows = sqlx::query_as::<_, ServiceUsageRow>(
         r#"
         SELECT
@@ -373,7 +377,7 @@ pub async fn get_operational_report_at(
         INNER JOIN appointments a ON a.id = s.appointment_id
         WHERE a.start_utc >= ?1
           AND a.start_utc < ?2
-          AND a.status != 'cancelled'
+          AND a.status NOT IN ('cancelled', 'missed')
         GROUP BY s.service_name_snapshot
         ORDER BY appointment_count DESC, s.service_name_snapshot ASC
         "#,

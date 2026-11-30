@@ -464,7 +464,8 @@ pub async fn update_appointment(
     })
 }
 
-/// Reschedules a scheduled appointment to a new time window transactionally.
+/// Reschedules a scheduled or missed appointment to a new time window transactionally.
+/// Rescheduling a missed appointment restores its status to `scheduled`.
 pub async fn reschedule_appointment(
     pool: &SqlitePool,
     input: RescheduleAppointmentInput,
@@ -473,9 +474,11 @@ pub async fn reschedule_appointment(
         .await?
         .ok_or_else(|| AppError::NotFound("Appointment not found.".into()))?;
 
-    if existing.status != AppointmentStatus::Scheduled.as_str() {
+    if existing.status != AppointmentStatus::Scheduled.as_str()
+        && existing.status != AppointmentStatus::Missed.as_str()
+    {
         return Err(AppError::Validation(
-            "Only scheduled appointments can be rescheduled.".into(),
+            "Only scheduled or missed appointments can be rescheduled.".into(),
         ));
     }
 
@@ -603,4 +606,63 @@ pub async fn delete_appointment(pool: &SqlitePool, id: &str) -> AppResult<()> {
         "Appointment deleted"
     );
     Ok(())
+}
+
+/// Automatically transitions any `scheduled` appointments whose `end_utc <= now_utc` to
+/// `missed`, cancels their pending reminders, and returns the newly marked appointments.
+pub async fn reconcile_missed_appointments(
+    pool: &SqlitePool,
+    now_utc: DateTime<Utc>,
+) -> AppResult<Vec<AppointmentDetail>> {
+    let now_iso = time::format_utc_iso(now_utc);
+    let mut tx = pool.begin().await?;
+    let overdue_ids =
+        appointment_repo::mark_overdue_scheduled_as_missed_tx(&mut tx, &now_iso).await?;
+
+    if overdue_ids.is_empty() {
+        tx.commit().await?;
+        return Ok(Vec::new());
+    }
+
+    for id in &overdue_ids {
+        scheduler::on_appointment_changed_tx(&mut tx, id).await?;
+    }
+    tx.commit().await?;
+
+    let business_tz = resolve_business_timezone(pool).await?;
+    let mut newly_missed = Vec::with_capacity(overdue_ids.len());
+    for id in &overdue_ids {
+        if let Some(row) = appointment_repo::get_row_by_id(pool, id).await? {
+            newly_missed.push(hydrate_detail(pool, row, &business_tz).await?);
+        }
+    }
+
+    tracing::info!(
+        missed_count = newly_missed.len(),
+        "Reconciled overdue scheduled appointments to missed status"
+    );
+    Ok(newly_missed)
+}
+
+/// Returns all `missed` appointments that have not yet been acknowledged by the user.
+pub async fn list_unacknowledged_missed_appointments(
+    pool: &SqlitePool,
+) -> AppResult<Vec<AppointmentDetail>> {
+    let business_tz = resolve_business_timezone(pool).await?;
+    let rows = appointment_repo::list_unacknowledged_missed_rows(pool).await?;
+    let mut details = Vec::with_capacity(rows.len());
+    for row in rows {
+        details.push(hydrate_detail(pool, row, &business_tz).await?);
+    }
+    Ok(details)
+}
+
+/// Marks unacknowledged missed appointments as acknowledged so the startup modal does not
+/// repeatedly alert the user for already-reviewed missed sessions.
+pub async fn acknowledge_missed_appointments(
+    pool: &SqlitePool,
+    appointment_ids: Option<Vec<String>>,
+) -> AppResult<u64> {
+    let now_iso = time::now_utc_iso();
+    appointment_repo::acknowledge_missed(pool, appointment_ids.as_deref(), &now_iso).await
 }

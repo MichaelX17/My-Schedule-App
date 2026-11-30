@@ -1,0 +1,160 @@
+name: Build & Publish Signed Release (Linux + Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Release notes shown in the app updater and GitHub Release"
+        required: false
+        default: "Bug fixes and improvements."
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build Linux (.AppImage)
+    runs-on: ubuntu-22.04
+    env:
+      MY_SCHEDULE_UPDATE_PUBKEY: ${{ vars.MY_SCHEDULE_UPDATE_PUBKEY }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            fuse \
+            libfuse2
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Linux .AppImage release artifact
+        run: ./scripts/linux/build-release.sh
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release-artifact
+          path: release-artifacts/v*/*.AppImage
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (Portable .zip)
+    runs-on: windows-latest
+    env:
+      MY_SCHEDULE_UPDATE_PUBKEY: ${{ vars.MY_SCHEDULE_UPDATE_PUBKEY }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Windows portable ZIP release artifact
+        shell: pwsh
+        run: ./scripts/windows/build-release.ps1
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-artifact
+          path: release-artifacts/v*/*.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Sign Manifest & Create Draft GitHub Release
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-22.04
+    env:
+      UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
+      MY_SCHEDULE_UPDATE_PUBKEY: ${{ vars.MY_SCHEDULE_UPDATE_PUBKEY }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Read release version
+        id: meta
+        run: |
+          VERSION="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("src-tauri/tauri.conf.json","utf8")).version)')"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "dir=release-artifacts/v${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-release-artifact
+          path: ${{ steps.meta.outputs.dir }}
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release-artifact
+          path: ${{ steps.meta.outputs.dir }}
+
+      - name: Flatten downloaded artifact directory
+        run: |
+          DIR="${{ steps.meta.outputs.dir }}"
+          find "$DIR" -mindepth 2 -type f -exec mv -f {} "$DIR/" \;
+          find "$DIR" -mindepth 1 -type d -empty -delete
+          ls -la "$DIR"
+
+      - name: Generate and sign latest.json + latest.json.sig
+        env:
+          RELEASE_NOTES: ${{ github.event.inputs.release_notes || 'Bug fixes and improvements.' }}
+        run: |
+          node scripts/release/release-tool.mjs manifest \
+            --dir "${{ steps.meta.outputs.dir }}" \
+            --version "${{ steps.meta.outputs.version }}" \
+            --notes "$RELEASE_NOTES"
+          node scripts/release/release-tool.mjs verify \
+            --dir "${{ steps.meta.outputs.dir }}"
+
+      - name: Create Draft GitHub Release with all 4 files
+        env:
+          RELEASE_NOTES: ${{ github.event.inputs.release_notes || 'Bug fixes and improvements.' }}
+        run: |
+          DIR="${{ steps.meta.outputs.dir }}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          gh release create "$TAG" \
+            "$DIR"/*.AppImage \
+            "$DIR"/*.zip \
+            "$DIR/latest.json" \
+            "$DIR/latest.json.sig" \
+            --draft \
+            --title "My Schedule App ${TAG}" \
+            --notes "$RELEASE_NOTES"

@@ -1,10 +1,11 @@
 # Dependencies
 node_modules/
 
-# Build & packaging outputs
-dist/
-dist-ssr/
-release/
+# Build & packaging outputs (anchored to root so scripts/release/ stays tracked)
+/dist/
+/dist-ssr/
+/release/
+/release-artifacts/
 src-tauri/target/
 src-tauri/gen/schemas/
 *.AppImage
@@ -13,6 +14,19 @@ src-tauri/gen/schemas/
 *.deb
 *.rpm
 *.zip
+*.sha256
+*.part
+*.rollback_bak
+
+# Generated release manifests & signing artifacts (never commit)
+latest.json
+latest.json.sig
+*.sig
+*.key
+*.pem
+*.pfx
+*.p12
+*.b64
 
 # Test, coverage & tool caches
 coverage/
@@ -27,15 +41,10 @@ PROMPT/
 AGENTS.md
 MEMORY.md
 
-# Environment variables & release signing keys
+# Environment variables
 .env
 .env.local
 .env.*.local
-*.key
-*.pem
-*.pfx
-*.p12
-*.sig
 
 # Logs
 *.log
@@ -57,8 +66,8 @@ Desktop.ini
 *~
 
 # Local runtime & SQLite data
-data/
-updates/
+/data/
+/updates/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal

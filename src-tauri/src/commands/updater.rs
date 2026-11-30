@@ -1,4 +1,6 @@
-use tauri::State;
+use std::path::Path;
+
+use tauri::{AppHandle, State};
 
 use crate::errors::AppResult;
 use crate::updater::{self, StagedUpdateResult, UpdateCheckResult, UpdaterInfo};
@@ -29,4 +31,15 @@ pub async fn download_and_stage_update(
         None,
     )
     .await
+}
+
+#[tauri::command]
+pub async fn apply_staged_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    apply_script_path: String,
+) -> AppResult<()> {
+    updater::apply_staged_update(&state.storage.paths, Path::new(&apply_script_path))?;
+    app.exit(0);
+    Ok(())
 }

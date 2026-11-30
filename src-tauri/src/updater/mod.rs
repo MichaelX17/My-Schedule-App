@@ -290,10 +290,20 @@ pub fn select_artifact_for_platform<'a>(
 
 fn build_http_client() -> AppResult<reqwest::Client> {
     reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(20))
         .user_agent(format!("MyScheduleApp/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| AppError::Internal(format!("Failed to initialize HTTPS client: {e}")))
+}
+
+fn build_download_client() -> AppResult<reqwest::Client> {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(600))
+        .user_agent(format!("MyScheduleApp/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| AppError::Internal(format!("Failed to initialize HTTPS download client: {e}")))
 }
 
 /// Checks GitHub Releases for a signed multi-platform update manifest.
@@ -533,104 +543,10 @@ pub async fn check_for_updates(
     }
 }
 
-/// Generates the Windows portable apply/rollback PowerShell helper script (supports both `.exe` and `.zip`).
-fn build_windows_apply_script(artifact_filename: &str) -> String {
-    let is_zip = artifact_filename.to_ascii_lowercase().ends_with(".zip");
-    let prepare_new_exe = if is_zip {
-        format!(
-            r#"$ExtractDir = Join-Path $PSScriptRoot "extracted"
-if (Test-Path $ExtractDir) {{ Remove-Item -Recurse -Force $ExtractDir }}
-Expand-Archive -Path (Join-Path $PSScriptRoot "{artifact_filename}") -DestinationPath $ExtractDir -Force
-$NewExe = Join-Path $ExtractDir "MyScheduleApp.exe""#
-        )
-    } else {
-        format!(r#"$NewExe = Join-Path $PSScriptRoot "{artifact_filename}""#)
-    };
-
-    format!(
-        r#"# My Schedule App — Windows Portable Update Apply & Rollback Helper
-# Close My Schedule App before running this script. Never touches data\.
-param(
-    [Parameter(Mandatory=$true)][string]$AppDir,
-    [int]$WaitPid = 0
-)
-$ErrorActionPreference = "Stop"
-if ($WaitPid -gt 0) {{
-    try {{ Wait-Process -Id $WaitPid -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
-}}
-{prepare_new_exe}
-if (-not (Test-Path $NewExe)) {{ throw "Staged executable not found at $NewExe" }}
-$TargetExe = Join-Path $AppDir "MyScheduleApp.exe"
-$RollbackExe = Join-Path $AppDir "MyScheduleApp.exe.rollback_bak"
-if (Test-Path $RollbackExe) {{ Remove-Item -Force $RollbackExe }}
-if (Test-Path $TargetExe) {{ Move-Item -Path $TargetExe -Destination $RollbackExe -Force }}
-try {{
-    Copy-Item -Path $NewExe -Destination $TargetExe -Force
-    Start-Process -FilePath $TargetExe -WorkingDirectory $AppDir
-}} catch {{
-    if (Test-Path $RollbackExe) {{ Move-Item -Path $RollbackExe -Destination $TargetExe -Force }}
-    throw
-}}
-"#
-    )
-}
-
-/// Generates the Linux AppImage apply/rollback shell helper script (`apply-update.sh`).
-fn build_linux_apply_script(artifact_filename: &str) -> String {
-    format!(
-        r#"#!/usr/bin/env bash
-# My Schedule App — Linux AppImage Update Apply & Rollback Helper
-# Usage: ./apply-update.sh /path/to/MyScheduleApp.AppImage [wait_pid]
-# Never touches the adjacent data/ directory.
-set -euo pipefail
-
-TARGET_APPIMAGE="${{1:-${{APPIMAGE:-}}}}"
-WAIT_PID="${{2:-0}}"
-
-if [[ -z "$TARGET_APPIMAGE" ]]; then
-  echo "Usage: $0 /path/to/MyScheduleApp.AppImage [wait_pid]" >&2
-  exit 1
-fi
-
-if [[ "$WAIT_PID" -gt 0 ]]; then
-  for _ in $(seq 1 30); do
-    kill -0 "$WAIT_PID" 2>/dev/null || break
-    sleep 1
-  done
-fi
-
-SCRIPT_DIR="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
-NEW_APPIMAGE="$SCRIPT_DIR/{artifact_filename}"
-ROLLBACK_APPIMAGE="${{TARGET_APPIMAGE}}.rollback_bak"
-
-if [[ ! -f "$NEW_APPIMAGE" ]]; then
-  echo "Staged AppImage not found at $NEW_APPIMAGE" >&2
-  exit 1
-fi
-
-rm -f "$ROLLBACK_APPIMAGE"
-if [[ -f "$TARGET_APPIMAGE" ]]; then
-  mv -f "$TARGET_APPIMAGE" "$ROLLBACK_APPIMAGE"
-fi
-
-if cp -f "$NEW_APPIMAGE" "$TARGET_APPIMAGE" && chmod +x "$TARGET_APPIMAGE"; then
-  nohup "$TARGET_APPIMAGE" >/dev/null 2>&1 &
-  rm -f "$ROLLBACK_APPIMAGE"
-else
-  if [[ -f "$ROLLBACK_APPIMAGE" ]]; then
-    mv -f "$ROLLBACK_APPIMAGE" "$TARGET_APPIMAGE"
-  fi
-  echo "Update failed; restored previous AppImage." >&2
-  exit 1
-fi
-"#
-    )
-}
-
 /// Verifies `artifact_bytes` against the signed platform artifact's SHA-256, creates a verified
 /// pre-update SQLite safety backup FIRST, stages the artifact atomically via `.part` -> final
 /// file, and writes the OS-appropriate apply/rollback helper (`apply-update.ps1` on Windows,
-/// `apply-update.sh` on Linux).
+/// `apply-update.sh` on Linux) from the corresponding `platform::<os>::updater` module.
 pub async fn stage_verified_update_bytes(
     pool: &SqlitePool,
     paths: &AppPaths,
@@ -688,21 +604,15 @@ pub async fn stage_verified_update_bytes(
         return Err(AppError::Io(err));
     }
 
-    let (script_name, script_body) = if platform_key.starts_with("windows-") {
-        ("apply-update.ps1", build_windows_apply_script(filename))
-    } else {
-        ("apply-update.sh", build_linux_apply_script(filename))
-    };
-
+    let (script_name, script_body) = platform::build_update_apply_script(platform_key, filename);
     let apply_script_path = platform::safe_join_child(&version_dir, script_name)?;
     fs::write(&apply_script_path, script_body)?;
 
-    #[cfg(unix)]
-    if !platform_key.starts_with("windows-") {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&apply_script_path, fs::Permissions::from_mode(0o755));
-        let _ = fs::set_permissions(&final_artifact_path, fs::Permissions::from_mode(0o755));
-    }
+    platform::finalize_staged_update_permissions(
+        platform_key,
+        &apply_script_path,
+        &final_artifact_path,
+    );
 
     tracing::info!(
         version = %manifest.version,
@@ -719,10 +629,28 @@ pub async fn stage_verified_update_bytes(
         sha256: artifact.sha256.to_ascii_lowercase(),
         safety_backup,
         message: format!(
-            "Version {} ({filename}) verified and staged. Pre-update safety backup saved. Close the app and run {script_name} to complete replacement safely.",
+            "Version {} ({filename}) verified and staged. Pre-update safety backup saved. Click \"Install & Restart\" or run {script_name} after closing the app.",
             manifest.version
         ),
     })
+}
+
+/// Validates that `apply_script_path` resides inside `paths.updates_dir/staged/` and spawns
+/// the OS-specific update helper script so the app can exit and be replaced safely.
+pub fn apply_staged_update(paths: &AppPaths, apply_script_path: &Path) -> AppResult<()> {
+    let staged_root = platform::safe_join_child(&paths.updates_dir, "staged")?;
+    let canon_staged = fs::canonicalize(&staged_root)
+        .map_err(|_| AppError::NotFound("Staged updates directory was not found.".into()))?;
+    let canon_script = fs::canonicalize(apply_script_path)
+        .map_err(|_| AppError::NotFound("Staged update helper script was not found.".into()))?;
+
+    if !canon_script.starts_with(&canon_staged) || !canon_script.is_file() {
+        return Err(AppError::InvalidPath(
+            "Update helper script must reside inside the managed staged updates directory.".into(),
+        ));
+    }
+
+    platform::launch_staged_update(&canon_script)
 }
 
 /// Full user-consented download, signature verification, SHA-256 verification, safety backup,
@@ -779,7 +707,8 @@ pub async fn download_and_stage_update(
         ))
     })?;
 
-    let artifact_bytes = client
+    let download_client = build_download_client()?;
+    let artifact_bytes = download_client
         .get(&artifact.download_url)
         .send()
         .await

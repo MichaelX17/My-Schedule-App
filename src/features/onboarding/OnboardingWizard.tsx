@@ -215,13 +215,22 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
     <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 sm:p-8">
       <div className="w-full max-w-2xl rounded-xl border border-border bg-card text-card-foreground shadow-sm overflow-hidden">
         <div className="border-b border-border px-6 py-5 sm:px-8">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            First-Run Setup
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            Welcome to My Schedule App
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/app-logo.png"
+              alt="My Schedule App"
+              className="size-11 rounded-xl object-cover shadow-xs shrink-0"
+            />
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                First-Run Setup
+              </p>
+              <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">
+                Welcome to My Schedule App
+              </h1>
+            </div>
+          </div>
+          <p className="mt-2.5 text-sm text-muted-foreground">
             Set up your local business profile. Only your business name and
             timezone are required — everything else can be skipped or updated
             later in Settings.

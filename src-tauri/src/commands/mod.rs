@@ -11,7 +11,7 @@ pub mod settings;
 pub mod updater;
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::database::health::{self, DatabaseHealth};
 use crate::errors::AppResult;
@@ -56,4 +56,11 @@ pub fn get_storage_info(state: State<'_, AppState>) -> StorageInfo {
 pub async fn get_database_health(state: State<'_, AppState>) -> AppResult<DatabaseHealth> {
     let pool = state.db.require_pool()?;
     health::check_health(&pool).await
+}
+
+/// Fully exits the desktop application (bypassing close-to-tray behavior).
+#[tauri::command]
+pub fn exit_app(app: AppHandle) {
+    tracing::info!("User requested full application exit");
+    app.exit(0);
 }

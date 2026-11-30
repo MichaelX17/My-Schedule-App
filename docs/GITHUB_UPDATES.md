@@ -59,13 +59,62 @@ Why a custom portable updater instead of standard `tauri-plugin-updater`?
 
 ## 4. Publishing a Signed Windows + Linux Release
 
-> **Security Rule:** Never commit the Ed25519 private signing key to Git or log it in CI output. Store it only in GitHub Actions Secrets (`UPDATE_SIGNING_PRIVATE_KEY`) and inject the base64 public key into builds via `MY_SCHEDULE_UPDATE_PUBKEY`.
+> **Security Rule:** Never commit the Ed25519 private signing key to Git or log it in CI output. Store it only outside the repository (default `~/.my-schedule-release/private.pem`) and in GitHub Actions Secrets (`UPDATE_SIGNING_PRIVATE_KEY`). Inject the base64 public key into builds via `MY_SCHEDULE_UPDATE_PUBKEY`.
 
-1. Build Windows `.exe` (or portable `.zip`) and Linux `.AppImage` (`npm run tauri build -- --bundles appimage` on Linux, `scripts/package-portable-windows.ps1` on Windows).
-2. Compute SHA-256 hashes for both artifacts and write `latest.json` using the schema above.
-3. Sign the exact bytes of `latest.json` with your Ed25519 private key and base64-encode the 64-byte signature into `latest.json.sig`.
-4. Upload all 4 files to a GitHub Release on `https://github.com/MichaelX17/My-Schedule-App/releases`:
-   - `MyScheduleApp-v<ver>-windows-x64.exe` (or `.zip`)
-   - `MyScheduleApp-v<ver>-linux-x86_64.AppImage`
+### One-Time Key Setup
+
+Generate your Ed25519 release signing keypair once (stored safely outside the repo in `~/.my-schedule-release/`):
+
+```bash
+npm run release:keygen
+```
+
+This creates:
+- `~/.my-schedule-release/private.pem` — keep secret & backed up safely
+- `~/.my-schedule-release/public.b64` — base64 32-byte public key for `MY_SCHEDULE_UPDATE_PUBKEY`
+
+---
+
+### Option A: Automated Release via GitHub Actions (Recommended)
+
+In your GitHub repository **Settings → Secrets and variables → Actions**, add:
+- **Secret:** `UPDATE_SIGNING_PRIVATE_KEY` = full contents of `private.pem`
+- **Variable:** `MY_SCHEDULE_UPDATE_PUBKEY` = contents of `public.b64`
+
+Then, whenever you finish a feature/fix and want to ship a new release:
+
+```bash
+npm run release:bump -- 0.2.0
+git commit -am "chore: release v0.2.0"
+git tag v0.2.0
+git push origin main --tags
+```
+
+The workflow (`.github/workflows/release.yml`) automatically builds Linux (`.AppImage`) and Windows (portable `.zip`) in parallel, generates and signs `latest.json` + `latest.json.sig`, verifies all SHA-256 digests, and creates a **Draft GitHub Release** with all 4 files attached. Review the draft on GitHub and click **Publish release**.
+
+---
+
+### Option B: Manual Local Release (Linux + Windows Machines)
+
+1. Bump the version across `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json`:
+   ```bash
+   npm run release:bump -- 0.2.0
+   ```
+2. On **Linux**, build the `.AppImage` into `release-artifacts/v0.2.0/`:
+   ```bash
+   npm run release:linux
+   ```
+3. On **Windows**, build the portable `.zip` into `release-artifacts\v0.2.0\`:
+   ```powershell
+   pwsh -File scripts/windows/build-release.ps1
+   ```
+4. Copy both built binaries into the same `release-artifacts/v0.2.0/` directory, then generate, sign, and verify `latest.json` + `latest.json.sig`:
+   ```bash
+   npm run release:manifest -- --dir release-artifacts/v0.2.0 --notes "Your release notes here"
+   npm run release:verify -- --dir release-artifacts/v0.2.0
+   ```
+5. Create a GitHub Release tagged `v0.2.0` on `https://github.com/MichaelX17/My-Schedule-App/releases` and upload all 4 files from `release-artifacts/v0.2.0/`:
+   - `MyScheduleApp-v0.2.0-linux-x86_64.AppImage`
+   - `MyScheduleApp-v0.2.0-windows-x64-portable.zip`
    - `latest.json`
    - `latest.json.sig`

@@ -1,19 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createManualBackup,
+  createSelectiveBackup,
   exportBusinessJson,
   exportEntityCsv,
   listBackups,
+  listSelectiveBackups,
   restoreBackup,
+  restoreSelectiveBackup,
   validateBackup,
   type BackupType,
   type CsvEntity,
+  type SelectiveBackupScope,
 } from "@/services/backups";
 import { isTauriRuntime } from "@/services/tauri";
 
 export const BACKUP_QUERY_KEYS = {
   all: ["backups"] as const,
   list: ["backups", "list"] as const,
+  selectiveList: ["backups", "selective-list"] as const,
 };
 
 export function useBackupsList() {
@@ -79,5 +84,39 @@ export function useExportCsv() {
       entity: CsvEntity;
       customFilename?: string | null;
     }) => exportEntityCsv(entity, customFilename),
+  });
+}
+
+export function useSelectiveBackupsList() {
+  return useQuery({
+    queryKey: BACKUP_QUERY_KEYS.selectiveList,
+    queryFn: listSelectiveBackups,
+    enabled: isTauriRuntime(),
+  });
+}
+
+export function useCreateSelectiveBackup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      scope,
+      notes,
+    }: {
+      scope: SelectiveBackupScope;
+      notes?: string | null;
+    }) => createSelectiveBackup(scope, notes),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: BACKUP_QUERY_KEYS.all });
+    },
+  });
+}
+
+export function useRestoreSelectiveBackup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (filename: string) => restoreSelectiveBackup(filename),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries();
+    },
   });
 }

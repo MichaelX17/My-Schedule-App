@@ -272,3 +272,71 @@ fn portable_executable_replacement_and_rollback_preserves_user_data() {
     assert_eq!(fs::read(&user_db).unwrap(), b"USER_DATA_MUST_SURVIVE");
     assert!(!app_dir.join("MyScheduleApp.AppImage.rollback_bak").exists());
 }
+
+#[test]
+fn release_tool_manifest_and_signature_verify_with_rust_updater() {
+    let temp = TestDir::new("release_tool_interop");
+    let keys_dir = temp.path().join("keys");
+    let release_dir = temp.path().join("release");
+    fs::create_dir_all(&release_dir).expect("create release dir");
+
+    let linux_bytes = b"mock-linux-appimage-binary";
+    let windows_bytes = b"mock-windows-portable-zip";
+    fs::write(
+        release_dir.join("MyScheduleApp-v0.2.0-linux-x86_64.AppImage"),
+        linux_bytes,
+    )
+    .expect("write linux artifact");
+    fs::write(
+        release_dir.join("MyScheduleApp-v0.2.0-windows-x64-portable.zip"),
+        windows_bytes,
+    )
+    .expect("write windows artifact");
+
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("repo root");
+    let script_path = repo_root.join("scripts/release/release-tool.mjs");
+
+    // 1. Generate Ed25519 keypair with Node release-tool
+    let keygen_status = std::process::Command::new("node")
+        .arg(&script_path)
+        .args(["keygen", "--out-dir"])
+        .arg(&keys_dir)
+        .status()
+        .expect("run release-tool keygen");
+    assert!(keygen_status.success(), "release-tool keygen failed");
+
+    // 2. Generate and sign latest.json + latest.json.sig
+    let manifest_status = std::process::Command::new("node")
+        .arg(&script_path)
+        .args(["manifest", "--dir"])
+        .arg(&release_dir)
+        .args(["--version", "0.2.0", "--notes", "Interop test release"])
+        .arg("--private-key")
+        .arg(keys_dir.join("private.pem"))
+        .status()
+        .expect("run release-tool manifest");
+    assert!(manifest_status.success(), "release-tool manifest failed");
+
+    // 3. Verify with Rust's real ed25519-dalek updater parser & SHA-256 verifier
+    let manifest_bytes = fs::read(release_dir.join("latest.json")).expect("read latest.json");
+    let signature_b64 =
+        fs::read_to_string(release_dir.join("latest.json.sig")).expect("read latest.json.sig");
+    let pubkey_b64 = fs::read_to_string(keys_dir.join("public.b64")).expect("read public.b64");
+
+    let parsed = updater::parse_and_verify_manifest(&manifest_bytes, &signature_b64, &pubkey_b64)
+        .expect("Rust updater must accept manifest & Ed25519 signature from release-tool.mjs");
+
+    assert_eq!(parsed.version, "0.2.0");
+    assert_eq!(parsed.notes, "Interop test release");
+
+    let linux = updater::select_artifact_for_platform(&parsed, "linux-x86_64")
+        .expect("linux-x86_64 artifact present");
+    updater::verify_artifact_sha256(linux_bytes, &linux.sha256).expect("linux sha256 matches");
+
+    let windows = updater::select_artifact_for_platform(&parsed, "windows-x86_64")
+        .expect("windows-x86_64 artifact present");
+    updater::verify_artifact_sha256(windows_bytes, &windows.sha256)
+        .expect("windows sha256 matches");
+}

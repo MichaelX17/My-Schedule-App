@@ -1,3 +1,4 @@
+use chrono::Utc;
 use tauri::State;
 
 use crate::errors::AppResult;
@@ -84,4 +85,29 @@ pub async fn cancel_appointment(
 pub async fn delete_appointment(state: State<'_, AppState>, id: String) -> AppResult<()> {
     let pool = state.db.require_pool()?;
     appointment_service::delete_appointment(&pool, &id).await
+}
+
+#[tauri::command]
+pub async fn reconcile_missed_appointments(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<AppointmentDetail>> {
+    let pool = state.db.require_pool()?;
+    appointment_service::reconcile_missed_appointments(&pool, Utc::now()).await
+}
+
+#[tauri::command]
+pub async fn list_unacknowledged_missed_appointments(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<AppointmentDetail>> {
+    let pool = state.db.require_pool()?;
+    appointment_service::list_unacknowledged_missed_appointments(&pool).await
+}
+
+#[tauri::command]
+pub async fn acknowledge_missed_appointments(
+    state: State<'_, AppState>,
+    appointment_ids: Option<Vec<String>>,
+) -> AppResult<u64> {
+    let pool = state.db.require_pool()?;
+    appointment_service::acknowledge_missed_appointments(&pool, appointment_ids).await
 }

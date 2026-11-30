@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { extractErrorMessage } from "@/services/business";
 import { isTauriRuntime } from "@/services/tauri";
 import {
+  applyStagedUpdate,
   checkForUpdates,
   downloadAndStageUpdate,
   getUpdaterInfo,
@@ -48,6 +49,13 @@ export function UpdatesSection() {
       setStagedResult(res);
       setStageError(null);
     },
+    onError: (err) => {
+      setStageError(extractErrorMessage(err));
+    },
+  });
+
+  const applyMutation = useMutation({
+    mutationFn: (scriptPath: string) => applyStagedUpdate(scriptPath),
     onError: (err) => {
       setStageError(extractErrorMessage(err));
     },
@@ -164,6 +172,23 @@ export function UpdatesSection() {
                 {stagedResult.safety_backup.filename}
               </code>
             </p>
+            <div className="pt-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={applyMutation.isPending}
+                onClick={() =>
+                  void applyMutation.mutateAsync(stagedResult.apply_script_path)
+                }
+              >
+                <RefreshCw
+                  className={`size-3.5 ${applyMutation.isPending ? "animate-spin" : ""}`}
+                />
+                {applyMutation.isPending
+                  ? "Applying Update..."
+                  : `Install v${stagedResult.version} & Restart`}
+              </Button>
+            </div>
           </div>
         </div>
       )}

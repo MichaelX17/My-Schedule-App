@@ -1,5 +1,6 @@
 use tauri::AppHandle;
-use tauri_plugin_notification::NotificationExt;
+
+use crate::platform;
 
 /// Outcome of attempting to deliver an OS-level desktop notification.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,8 +33,8 @@ pub trait NotificationSender: Send + Sync {
     fn send(&self, title: &str, body: &str) -> NotificationDeliveryOutcome;
 }
 
-/// Production desktop notification sender backed by `tauri-plugin-notification`
-/// (Windows toast notifications on Windows, D-Bus/libnotify on Linux, UNUserNotificationCenter on macOS).
+/// Production desktop notification sender that delegates to the active OS platform module
+/// (`platform::windows::notifications` on Windows, `platform::linux::notifications` on Linux).
 pub struct TauriNotificationSender {
     app_handle: AppHandle,
 }
@@ -46,25 +47,7 @@ impl TauriNotificationSender {
 
 impl NotificationSender for TauriNotificationSender {
     fn send(&self, title: &str, body: &str) -> NotificationDeliveryOutcome {
-        match self
-            .app_handle
-            .notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show()
-        {
-            Ok(()) => NotificationDeliveryOutcome::Delivered,
-            Err(err) => {
-                tracing::warn!(
-                    error = %err,
-                    "OS notification delivery failed; retaining in-app notification"
-                );
-                NotificationDeliveryOutcome::Failed(
-                    "System notification could not be delivered (check OS notification permissions).".into(),
-                )
-            }
-        }
+        platform::send_os_notification(&self.app_handle, title, body)
     }
 }
 

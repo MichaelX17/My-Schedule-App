@@ -4,12 +4,12 @@ set -euo pipefail
 # Builds a Linux .AppImage release bundle for My Schedule App.
 #
 # Usage:
-#   ./scripts/AppImage_Compilation.sh
-#   ./scripts/AppImage_Compilation.sh --skip-checks
-#   MY_SCHEDULE_UPDATE_PUBKEY="<base64-ed25519-pubkey>" ./scripts/AppImage_Compilation.sh
+#   ./scripts/linux/AppImage_Compilation.sh
+#   ./scripts/linux/AppImage_Compilation.sh --skip-checks
+#   MY_SCHEDULE_UPDATE_PUBKEY="<base64-ed25519-pubkey>" ./scripts/linux/AppImage_Compilation.sh
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 SKIP_CHECKS=0
 OUT_DIR=""

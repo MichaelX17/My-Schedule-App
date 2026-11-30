@@ -14,7 +14,6 @@ import {
   EyeOff,
   HardDrive,
   ImagePlus,
-  Info,
   Monitor,
   Moon,
   Palette,
@@ -810,11 +809,21 @@ export function SettingsPage() {
         className="rounded-xl border border-border bg-card p-5 space-y-3"
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Info className="size-4 text-primary" aria-hidden="true" />
-            <h2 className="text-base font-semibold">
-              About &amp; Support Diagnostics
-            </h2>
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/app-logo.png"
+              alt="My Schedule App"
+              className="size-8 rounded-lg object-cover shrink-0"
+            />
+            <div>
+              <h2 className="text-base font-semibold">
+                About &amp; Support Diagnostics
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {appInfo?.name ?? "My Schedule App"} v
+                {appInfo?.version ?? "0.1.0"}
+              </p>
+            </div>
           </div>
           <Button
             type="button"

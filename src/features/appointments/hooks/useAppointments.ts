@@ -1,5 +1,8 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { listen } from "@tauri-apps/api/event";
 import {
+  acknowledgeMissedAppointments,
   archiveSessionPlan,
   cancelAppointment,
   completeAppointment,
@@ -11,6 +14,8 @@ import {
   getAppointment,
   listAppointments,
   listSessionPlans,
+  listUnacknowledgedMissedAppointments,
+  reconcileMissedAppointments,
   rescheduleAppointment,
   updateAppointment,
   updateSessionPlan,
@@ -33,6 +38,7 @@ export const APPOINTMENT_QUERY_KEYS = {
   list: (params: ListAppointmentsParams) =>
     ["appointments", "list", params] as const,
   detail: (id: string) => ["appointments", "detail", id] as const,
+  missedUnacked: ["appointments", "missed-unacked"] as const,
 };
 
 export const SESSION_PLAN_QUERY_KEYS = {
@@ -216,6 +222,65 @@ export function useArchiveSessionPlan() {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: SESSION_PLAN_QUERY_KEYS.all }),
+        queryClient.invalidateQueries({ queryKey: REPORT_QUERY_KEYS.all }),
+      ]);
+    },
+  });
+}
+
+export function useUnacknowledgedMissedAppointments() {
+  return useQuery({
+    queryKey: APPOINTMENT_QUERY_KEYS.missedUnacked,
+    queryFn: async () => {
+      await reconcileMissedAppointments().catch(() => {});
+      return listUnacknowledgedMissedAppointments();
+    },
+    enabled: isTauriRuntime(),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useMissedAppointmentsSubscription() {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+
+    let active = true;
+    let unlistenFn: (() => void) | null = null;
+
+    listen("appointments-missed", () => {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: APPOINTMENT_QUERY_KEYS.all }),
+        queryClient.invalidateQueries({ queryKey: CALENDAR_QUERY_KEYS.all }),
+        queryClient.invalidateQueries({ queryKey: REPORT_QUERY_KEYS.all }),
+        queryClient.invalidateQueries({ queryKey: SESSION_PLAN_QUERY_KEYS.all }),
+      ]);
+    })
+      .then((unlisten) => {
+        if (!active) {
+          unlisten();
+        } else {
+          unlistenFn = unlisten;
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      unlistenFn?.();
+    };
+  }, [queryClient]);
+}
+
+export function useAcknowledgeMissedAppointments() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (appointmentIds?: string[] | null) =>
+      acknowledgeMissedAppointments(appointmentIds),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: APPOINTMENT_QUERY_KEYS.all }),
         queryClient.invalidateQueries({ queryKey: REPORT_QUERY_KEYS.all }),
       ]);
     },

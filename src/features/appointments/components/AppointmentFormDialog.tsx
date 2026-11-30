@@ -50,6 +50,8 @@ interface AppointmentFormDialogProps {
   open: boolean;
   mode: "create" | "edit";
   initialAppointment?: AppointmentDetail | null;
+  defaultClientId?: string;
+  defaultSessionPlanId?: string;
   clients: Client[];
   services: Service[];
   sessionPlans: SessionPlanSummary[];
@@ -64,6 +66,8 @@ export function AppointmentFormDialog({
   open,
   mode,
   initialAppointment,
+  defaultClientId,
+  defaultSessionPlanId,
   clients,
   services,
   sessionPlans,
@@ -76,13 +80,13 @@ export function AppointmentFormDialog({
   const defaults = useMemo(() => defaultLocalSlot(), []);
   const [clientMode, setClientMode] = useState<"existing" | "inline">("existing");
   const [clientId, setClientId] = useState(
-    initialAppointment?.client_id ?? clients[0]?.id ?? ""
+    initialAppointment?.client_id ?? defaultClientId ?? clients[0]?.id ?? ""
   );
   const [inlineName, setInlineName] = useState("");
   const [inlinePhone, setInlinePhone] = useState("");
   const [inlineEmail, setInlineEmail] = useState("");
   const [sessionPlanId, setSessionPlanId] = useState(
-    initialAppointment?.session_plan_id ?? ""
+    initialAppointment?.session_plan_id ?? defaultSessionPlanId ?? ""
   );
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>(
     initialAppointment?.services.map((s) => s.service_id) ?? []

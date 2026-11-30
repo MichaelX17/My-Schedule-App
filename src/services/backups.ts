@@ -7,6 +7,10 @@ export type CsvEntity =
   | "appointment_services";
 
 export type BackupType = "manual" | "automatic" | "safety";
+export type SelectiveBackupScope =
+  | "clients"
+  | "services"
+  | "clients_and_services";
 
 export interface ExportResult {
   format: string;
@@ -41,6 +45,26 @@ export interface BackupValidationResult {
 export interface RestoreResult {
   restored_filename: string;
   restored_schema_version: number;
+  safety_backup: BackupMetadata;
+}
+
+export interface SelectiveBackupMetadata {
+  filename: string;
+  file_path: string;
+  scope: SelectiveBackupScope;
+  app_version: string;
+  created_at_utc: string;
+  size_bytes: number;
+  clients_count: number;
+  services_count: number;
+  notes: string | null;
+}
+
+export interface SelectiveRestoreResult {
+  restored_filename: string;
+  scope: SelectiveBackupScope;
+  clients_restored: number;
+  services_restored: number;
   safety_backup: BackupMetadata;
 }
 
@@ -90,6 +114,30 @@ export async function restoreBackup(
 ): Promise<RestoreResult> {
   return invokeCommand<RestoreResult>("restore_backup", {
     backupType,
+    filename,
+  });
+}
+
+export async function createSelectiveBackup(
+  scope: SelectiveBackupScope,
+  notes?: string | null
+): Promise<SelectiveBackupMetadata> {
+  return invokeCommand<SelectiveBackupMetadata>("create_selective_backup", {
+    scope,
+    notes: notes || null,
+  });
+}
+
+export async function listSelectiveBackups(): Promise<
+  SelectiveBackupMetadata[]
+> {
+  return invokeCommand<SelectiveBackupMetadata[]>("list_selective_backups");
+}
+
+export async function restoreSelectiveBackup(
+  filename: string
+): Promise<SelectiveRestoreResult> {
+  return invokeCommand<SelectiveRestoreResult>("restore_selective_backup", {
     filename,
   });
 }

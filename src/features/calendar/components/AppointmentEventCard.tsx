@@ -1,5 +1,11 @@
 import { Link } from "react-router-dom";
-import { CheckCircle2, Clock, FolderKanban, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  FolderKanban,
+  XCircle,
+} from "lucide-react";
 import type {
   AppointmentDetail,
   AppointmentStatus,
@@ -43,6 +49,16 @@ function getStatusPresentation(
           "border-l-[3px] border-l-muted-foreground/50 bg-muted/60 hover:bg-muted/85 opacity-80",
         badgeClasses: "bg-muted text-muted-foreground",
         iconClasses: "text-muted-foreground",
+      };
+    case "missed":
+      return {
+        label: "Missed",
+        shortLabel: "Missed",
+        icon: AlertTriangle,
+        cardClasses:
+          "border-l-[3px] border-l-amber-500 bg-amber-500/10 hover:bg-amber-500/15 dark:bg-amber-500/12 dark:hover:bg-amber-500/20",
+        badgeClasses: "bg-amber-500/18 text-amber-700 dark:text-amber-300",
+        iconClasses: "text-amber-600 dark:text-amber-400",
       };
     case "scheduled":
     default:

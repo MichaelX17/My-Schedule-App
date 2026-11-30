@@ -9,6 +9,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   runReminderCheckNow,
+  sendTestNotification,
 } from "@/services/reminders";
 import { isTauriRuntime } from "@/services/tauri";
 
@@ -122,5 +123,11 @@ export function useRunReminderCheckNow() {
         queryKey: REMINDER_QUERY_KEYS.all,
       });
     },
+  });
+}
+
+export function useSendTestNotification() {
+  return useMutation({
+    mutationFn: () => sendTestNotification(),
   });
 }

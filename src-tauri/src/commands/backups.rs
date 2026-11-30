@@ -1,5 +1,8 @@
 use tauri::State;
 
+use crate::backup::selective::{
+    self, SelectiveBackupMetadata, SelectiveBackupScope, SelectiveRestoreResult,
+};
 use crate::backup::{self, BackupMetadata, BackupType, BackupValidationResult, RestoreResult};
 use crate::errors::AppResult;
 use crate::export::{self, CsvEntity, ExportResult};
@@ -67,4 +70,31 @@ pub async fn restore_backup(
 ) -> AppResult<RestoreResult> {
     let _guard = state.restore_lock.lock().await;
     backup::restore_backup(&state.db, &state.storage.paths, backup_type, &filename).await
+}
+
+#[tauri::command]
+pub async fn create_selective_backup(
+    state: State<'_, AppState>,
+    scope: SelectiveBackupScope,
+    notes: Option<String>,
+) -> AppResult<SelectiveBackupMetadata> {
+    let pool = state.db.require_pool()?;
+    selective::create_selective_backup(&pool, &state.storage.paths, scope, notes).await
+}
+
+#[tauri::command]
+pub async fn list_selective_backups(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<SelectiveBackupMetadata>> {
+    selective::list_selective_backups(&state.storage.paths)
+}
+
+#[tauri::command]
+pub async fn restore_selective_backup(
+    state: State<'_, AppState>,
+    filename: String,
+) -> AppResult<SelectiveRestoreResult> {
+    let _guard = state.restore_lock.lock().await;
+    let pool = state.db.require_pool()?;
+    selective::restore_selective_backup(&pool, &state.storage.paths, &filename).await
 }

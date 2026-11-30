@@ -329,6 +329,8 @@ pub async fn update_schedule_tx(
         SET start_utc = ?1,
             end_utc = ?2,
             timezone = ?3,
+            status = 'scheduled',
+            missed_acknowledged_at = NULL,
             updated_at = ?4
         WHERE id = ?5
         "#,
@@ -409,4 +411,94 @@ pub async fn unlink_session_plan_tx(
     .execute(&mut **tx)
     .await?;
     Ok(result.rows_affected())
+}
+
+/// Finds all `scheduled` appointments whose `end_utc <= now_utc_iso`, transitions them to
+/// `missed` inside the active transaction, and returns their IDs.
+pub async fn mark_overdue_scheduled_as_missed_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    now_utc_iso: &str,
+) -> AppResult<Vec<String>> {
+    let overdue_ids: Vec<String> = sqlx::query_scalar(
+        r#"
+        SELECT id
+        FROM appointments
+        WHERE status = 'scheduled' AND end_utc <= ?1
+        ORDER BY start_utc ASC, id ASC
+        "#,
+    )
+    .bind(now_utc_iso)
+    .fetch_all(&mut **tx)
+    .await?;
+
+    if overdue_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    sqlx::query(
+        r#"
+        UPDATE appointments
+        SET status = 'missed',
+            missed_acknowledged_at = NULL,
+            updated_at = ?1
+        WHERE status = 'scheduled' AND end_utc <= ?1
+        "#,
+    )
+    .bind(now_utc_iso)
+    .execute(&mut **tx)
+    .await?;
+
+    Ok(overdue_ids)
+}
+
+/// Lists all appointments with `status = 'missed'` that have not yet been acknowledged by the user.
+pub async fn list_unacknowledged_missed_rows(pool: &SqlitePool) -> AppResult<Vec<AppointmentRow>> {
+    let query = format!(
+        "{APPOINTMENT_SELECT} WHERE a.status = 'missed' AND a.missed_acknowledged_at IS NULL ORDER BY a.start_utc DESC, a.id ASC"
+    );
+    let rows = sqlx::query_as::<_, AppointmentRow>(&query)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows)
+}
+
+/// Marks unacknowledged missed appointments as acknowledged (all of them if `ids` is `None`,
+/// or the specified subset if `ids` is `Some`).
+pub async fn acknowledge_missed(
+    pool: &SqlitePool,
+    ids: Option<&[String]>,
+    now_utc_iso: &str,
+) -> AppResult<u64> {
+    if let Some(id_list) = ids {
+        if id_list.is_empty() {
+            return Ok(0);
+        }
+        let mut qb: QueryBuilder<'_, Sqlite> =
+            QueryBuilder::new("UPDATE appointments SET missed_acknowledged_at = ");
+        qb.push_bind(now_utc_iso.to_string());
+        qb.push(", updated_at = ");
+        qb.push_bind(now_utc_iso.to_string());
+        qb.push(" WHERE status = 'missed' AND missed_acknowledged_at IS NULL AND id IN (");
+        let mut separated = qb.separated(", ");
+        for id in id_list {
+            separated.push_bind(id.trim().to_string());
+        }
+        separated.push_unseparated(")");
+
+        let result = qb.build().execute(pool).await?;
+        Ok(result.rows_affected())
+    } else {
+        let result = sqlx::query(
+            r#"
+            UPDATE appointments
+            SET missed_acknowledged_at = ?1,
+                updated_at = ?1
+            WHERE status = 'missed' AND missed_acknowledged_at IS NULL
+            "#,
+        )
+        .bind(now_utc_iso)
+        .execute(pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
 }

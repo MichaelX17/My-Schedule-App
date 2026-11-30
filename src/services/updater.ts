@@ -52,3 +52,11 @@ export async function checkForUpdates(): Promise<UpdateCheckResult> {
 export async function downloadAndStageUpdate(): Promise<StagedUpdateResult> {
   return invokeCommand<StagedUpdateResult>("download_and_stage_update");
 }
+
+export async function applyStagedUpdate(
+  applyScriptPath: string
+): Promise<void> {
+  return invokeCommand<void>("apply_staged_update", {
+    applyScriptPath,
+  });
+}

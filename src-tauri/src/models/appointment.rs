@@ -12,6 +12,7 @@ pub enum AppointmentStatus {
     Scheduled,
     Completed,
     Cancelled,
+    Missed,
 }
 
 impl AppointmentStatus {
@@ -20,6 +21,7 @@ impl AppointmentStatus {
             Self::Scheduled => "scheduled",
             Self::Completed => "completed",
             Self::Cancelled => "cancelled",
+            Self::Missed => "missed",
         }
     }
 }

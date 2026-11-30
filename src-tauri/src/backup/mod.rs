@@ -1,3 +1,5 @@
+pub mod selective;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

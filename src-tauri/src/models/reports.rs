@@ -24,16 +24,19 @@ pub enum ReportPeriodType {
 /// Explicit appointment counts by status.
 ///
 /// Semantics:
-/// - `scheduled`: active booked appointments (not completed or cancelled).
+/// - `scheduled`: active booked appointments (not completed, cancelled, or missed).
 /// - `completed`: finished appointments explicitly marked completed.
 /// - `cancelled`: cancelled appointments; never counted as completed or upcoming.
-/// - `total`: `scheduled + completed + cancelled`.
+/// - `missed`: scheduled appointments whose end time passed without completion or cancellation.
+/// - `total`: `scheduled + completed + cancelled + missed`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StatusCounts {
     pub total: i64,
     pub scheduled: i64,
     pub completed: i64,
     pub cancelled: i64,
+    #[serde(default)]
+    pub missed: i64,
 }
 
 /// Non-financial service usage aggregation derived from historical appointment-service snapshots.
@@ -51,6 +54,8 @@ pub struct DailyBreakdownPoint {
     pub scheduled: i64,
     pub completed: i64,
     pub cancelled: i64,
+    #[serde(default)]
+    pub missed: i64,
     pub total: i64,
 }
 

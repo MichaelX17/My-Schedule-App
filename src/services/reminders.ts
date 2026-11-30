@@ -77,6 +77,16 @@ export async function listUpcomingReminders(): Promise<ReminderSummary[]> {
   return invokeCommand<ReminderSummary[]>("list_upcoming_reminders");
 }
 
+export interface TestNotificationResult {
+  delivered: boolean;
+  status: string;
+  message: string;
+}
+
 export async function runReminderCheckNow(): Promise<ReminderRunSummary> {
   return invokeCommand<ReminderRunSummary>("run_reminder_check_now");
+}
+
+export async function sendTestNotification(): Promise<TestNotificationResult> {
+  return invokeCommand<TestNotificationResult>("send_test_notification");
 }

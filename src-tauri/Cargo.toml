@@ -15,8 +15,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # Core desktop framework and frontend-backend IPC bridge
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
 
 # Asynchronous runtime for background services and non-blocking I/O
 tokio = { version = "1", features = ["full"] }

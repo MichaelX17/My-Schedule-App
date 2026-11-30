@@ -1,10 +1,20 @@
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::errors::AppResult;
 use crate::models::reminder::{NotificationItem, ReminderRunSummary, ReminderSummary};
-use crate::notifications::TauriNotificationSender;
+use crate::notifications::{
+    NotificationDeliveryOutcome, NotificationSender, TauriNotificationSender,
+};
 use crate::services::reminder_service;
 use crate::AppState;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TestNotificationResult {
+    pub delivered: bool,
+    pub status: String,
+    pub message: String,
+}
 
 #[tauri::command]
 pub async fn list_notifications(
@@ -65,4 +75,28 @@ pub async fn run_reminder_check_now(
         let _ = app.emit("reminders-updated", &summary);
     }
     Ok(summary)
+}
+
+#[tauri::command]
+pub async fn send_test_notification(app: AppHandle) -> AppResult<TestNotificationResult> {
+    let sender = TauriNotificationSender::new(app);
+    let outcome = sender.send(
+        "My Schedule App — Test Notification",
+        "Desktop appointment notifications are working on this system.",
+    );
+
+    let (delivered, message) = match &outcome {
+        NotificationDeliveryOutcome::Delivered => (
+            true,
+            "Test desktop notification sent successfully.".to_string(),
+        ),
+        NotificationDeliveryOutcome::Failed(err) => (false, err.clone()),
+        NotificationDeliveryOutcome::Skipped(reason) => (false, reason.clone()),
+    };
+
+    Ok(TestNotificationResult {
+        delivered,
+        status: outcome.status_str().to_string(),
+        message,
+    })
 }

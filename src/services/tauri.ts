@@ -49,3 +49,7 @@ export async function getStorageInfo(): Promise<StorageInfo> {
 export async function getDatabaseHealth(): Promise<DatabaseHealth> {
   return invokeCommand<DatabaseHealth>("get_database_health");
 }
+
+export async function exitApp(): Promise<void> {
+  return invokeCommand<void>("exit_app");
+}

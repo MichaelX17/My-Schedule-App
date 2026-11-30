@@ -18,7 +18,9 @@ use database::connection::DatabaseConnection;
 use notifications::TauriNotificationSender;
 use platform::{ResolvedStorage, StorageMode};
 use tauri::async_runtime::JoinHandle;
-use tauri::{Emitter, Manager};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tracing_subscriber::EnvFilter;
 
 /// Application-level runtime configuration.
@@ -60,6 +62,54 @@ fn init_logging() {
         .try_init();
 }
 
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn setup_system_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show_item = MenuItem::with_id(app, "show", "Display My Schedule", true, None::<&str>)?;
+    let exit_item = MenuItem::with_id(app, "exit", "Exit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show_item, &exit_item])?;
+
+    let mut tray_builder = TrayIconBuilder::with_id("main-tray")
+        .tooltip("My Schedule App")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_main_window(app),
+            "exit" => {
+                tracing::info!("User exited application from system tray menu");
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            }
+            | TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } => {
+                show_main_window(tray.app_handle());
+            }
+            _ => {}
+        });
+
+    if let Some(icon) = app.default_window_icon().cloned() {
+        tray_builder = tray_builder.icon(icon);
+    }
+
+    tray_builder.build(app)?;
+    Ok(())
+}
+
 /// Configures and launches the Tauri desktop application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -67,6 +117,10 @@ pub fn run() {
     tracing::info!("Initializing My Schedule App");
 
     let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tracing::info!("Secondary launch detected; focusing existing main window");
+            show_main_window(app);
+        }))
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let fallback_dir = app.path().app_data_dir().ok();
@@ -121,6 +175,21 @@ pub fn run() {
 
                     let sender = TauriNotificationSender::new(app_handle.clone());
                     if let Ok(pool) = db_handle.require_pool() {
+                        match services::appointment_service::reconcile_missed_appointments(
+                            &pool,
+                            Utc::now(),
+                        )
+                        .await
+                        {
+                            Ok(newly_missed) if !newly_missed.is_empty() => {
+                                let _ = app_handle.emit("appointments-missed", newly_missed.len());
+                            }
+                            Ok(_) => {}
+                            Err(err) => {
+                                tracing::error!(error = %err, "Startup missed-appointment reconciliation failed");
+                            }
+                        }
+
                         match scheduler::process_startup_catchup(&pool, Utc::now(), &sender).await {
                             Ok(summary) if summary.total_new_notifications() > 0 => {
                                 let _ = app_handle.emit("reminders-updated", &summary);
@@ -140,6 +209,21 @@ pub fn run() {
                     loop {
                         ticker.tick().await;
                         if let Ok(pool) = db_handle.require_pool() {
+                            match services::appointment_service::reconcile_missed_appointments(
+                                &pool,
+                                Utc::now(),
+                            )
+                            .await
+                            {
+                                Ok(newly_missed) if !newly_missed.is_empty() => {
+                                    let _ = app_handle.emit("appointments-missed", newly_missed.len());
+                                }
+                                Ok(_) => {}
+                                Err(err) => {
+                                    tracing::error!(error = %err, "Periodic missed-appointment reconciliation failed");
+                                }
+                            }
+
                             match scheduler::process_scheduler_tick(&pool, Utc::now(), &sender)
                                 .await
                             {
@@ -158,13 +242,38 @@ pub fn run() {
             }
 
             app.manage(state);
+
+            if let (Some(window), Some(icon)) = (
+                app.get_webview_window("main"),
+                app.default_window_icon().cloned(),
+            ) {
+                if let Err(err) = window.set_icon(icon) {
+                    tracing::warn!(error = %err, "Failed to apply runtime window icon");
+                }
+            }
+
+            if let Err(err) = setup_system_tray(app) {
+                tracing::warn!(error = %err, "System tray initialization failed; continuing without tray icon");
+            }
+
             tracing::info!("Application state initialized");
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    if let Err(err) = window.hide() {
+                        tracing::warn!(error = %err, "Failed to hide main window to system tray");
+                    }
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::get_storage_info,
             commands::get_database_health,
+            commands::exit_app,
             commands::business::get_onboarding_status,
             commands::business::get_business_profile,
             commands::business::create_business_profile,
@@ -204,6 +313,9 @@ pub fn run() {
             commands::appointments::complete_appointment,
             commands::appointments::cancel_appointment,
             commands::appointments::delete_appointment,
+            commands::appointments::reconcile_missed_appointments,
+            commands::appointments::list_unacknowledged_missed_appointments,
+            commands::appointments::acknowledge_missed_appointments,
             commands::calendar::get_calendar_range,
             commands::reminders::list_notifications,
             commands::reminders::get_unread_notification_count,
@@ -212,6 +324,7 @@ pub fn run() {
             commands::reminders::dismiss_notification,
             commands::reminders::list_upcoming_reminders,
             commands::reminders::run_reminder_check_now,
+            commands::reminders::send_test_notification,
             commands::reports::get_dashboard_summary,
             commands::reports::get_operational_report,
             commands::backups::export_business_json,
@@ -220,11 +333,15 @@ pub fn run() {
             commands::backups::create_manual_backup,
             commands::backups::validate_backup,
             commands::backups::restore_backup,
+            commands::backups::create_selective_backup,
+            commands::backups::list_selective_backups,
+            commands::backups::restore_selective_backup,
             commands::settings::get_app_settings,
             commands::settings::update_app_settings,
             commands::updater::get_updater_info,
             commands::updater::check_for_updates,
-            commands::updater::download_and_stage_update
+            commands::updater::download_and_stage_update,
+            commands::updater::apply_staged_update
         ]);
 
     if let Err(err) = builder.run(tauri::generate_context!()) {

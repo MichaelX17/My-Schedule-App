@@ -10,13 +10,13 @@
     4. Produces a ZIP archive and SHA-256 checksum file in `release-artifacts/`.
 
 .EXAMPLE
-    pwsh -File scripts/package-portable-windows.ps1
+    pwsh -File scripts/windows/package-portable-windows.ps1
 #>
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
+$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "../..")
 Set-Location $RepoRoot
 
 $TauriConf = Get-Content (Join-Path $RepoRoot "src-tauri/tauri.conf.json") -Raw | ConvertFrom-Json
