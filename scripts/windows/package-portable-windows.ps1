@@ -27,11 +27,20 @@ if (-not $Version) {
 
 Write-Host "==> Building My Schedule App v$Version (Windows Portable)" -ForegroundColor Cyan
 
-npm ci
-npm run typecheck
-npm run lint
-npm run test
-npm run tauri build -- --no-bundle
+function Invoke-Checked {
+    param([scriptblock]$Command, [string]$Label)
+    $global:LASTEXITCODE = 0
+    & $Command
+    if ($LASTEXITCODE -ne 0) {
+        throw "Step '$Label' failed with exit code $LASTEXITCODE"
+    }
+}
+
+Invoke-Checked { npm ci } "npm ci"
+Invoke-Checked { npm run typecheck } "npm run typecheck"
+Invoke-Checked { npm run lint } "npm run lint"
+Invoke-Checked { npm run test } "npm run test"
+Invoke-Checked { npm run tauri build -- --no-bundle } "npm run tauri build"
 
 $ReleaseExe = Join-Path $RepoRoot "src-tauri/target/release/my-schedule-app.exe"
 if (-not (Test-Path $ReleaseExe)) {

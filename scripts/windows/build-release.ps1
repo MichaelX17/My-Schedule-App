@@ -67,7 +67,11 @@ if ($Sign -or -not [string]::IsNullOrWhiteSpace($PrivateKey)) {
     if (-not [string]::IsNullOrWhiteSpace($PrivateKey)) {
         $ManifestArgs += @("--private-key", $PrivateKey)
     }
+    $global:LASTEXITCODE = 0
     & node @ManifestArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "Manifest signing failed with exit code $LASTEXITCODE"
+    }
 } else {
     Write-Host ""
     Write-Host "Next step: once you also place the Linux .AppImage in $ReleaseDir, run:" -ForegroundColor Yellow
