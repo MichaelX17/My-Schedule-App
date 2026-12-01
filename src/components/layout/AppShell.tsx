@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
   BarChart3,
@@ -5,21 +6,22 @@ import {
   Briefcase,
   CalendarClock,
   CalendarDays,
-  DatabaseBackup,
   Home,
-  LogOut,
   Moon,
+  Plus,
+  Power,
   Settings,
   Sun,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MissedAppointmentsModal } from "@/features/appointments/components/MissedAppointmentsModal";
+import { QuickAppointmentModal } from "@/features/appointments/components/QuickAppointmentModal";
+import { useMissedAppointmentsSubscription } from "@/features/appointments/hooks/useAppointments";
 import {
   useBusinessLogo,
   useOnboardingStatus,
 } from "@/features/onboarding/hooks/useBusinessProfile";
-import { MissedAppointmentsModal } from "@/features/appointments/components/MissedAppointmentsModal";
-import { useMissedAppointmentsSubscription } from "@/features/appointments/hooks/useAppointments";
 import { NotificationToastBanner } from "@/features/reminders/components/NotificationToastBanner";
 import { ReminderAlertModal } from "@/features/reminders/components/ReminderAlertModal";
 import {
@@ -27,12 +29,16 @@ import {
   useUnreadNotificationCount,
 } from "@/features/reminders/hooks/useReminders";
 import { useUpdateAppSettings } from "@/features/settings/hooks/useAppSettings";
+import { useTranslation } from "@/i18n";
 import { exitApp, isTauriRuntime } from "@/services/tauri";
 import { useThemeStore } from "@/stores/theme.store";
 
 export function AppShell() {
   useReminderEventsSubscription();
   useMissedAppointmentsSubscription();
+  const { t } = useTranslation();
+  const [quickBookOpen, setQuickBookOpen] = useState(false);
+
   const { data: status } = useOnboardingStatus();
   const business = status?.business ?? null;
   const { data: logo } = useBusinessLogo(Boolean(business?.logo_filename));
@@ -53,36 +59,36 @@ export function AppShell() {
   };
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+    `flex items-center gap-2.5 shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
       isActive
-        ? "bg-primary text-primary-foreground shadow-xs"
-        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+        ? "bg-primary text-primary-foreground shadow-2xs"
+        : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
     }`;
 
   return (
     <div className="h-screen overflow-hidden bg-background text-foreground flex flex-col sm:flex-row">
-      <aside className="w-full sm:w-60 shrink-0 sm:h-full border-b sm:border-b-0 sm:border-r border-border bg-card flex flex-col overflow-hidden">
-        <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-4 border-b border-border">
+      <aside className="w-full sm:w-64 shrink-0 sm:h-full border-b sm:border-b-0 sm:border-r border-border bg-card flex flex-col overflow-hidden">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 border-b border-border">
           <div className="flex items-center gap-2.5 min-w-0">
             {logo ? (
               <img
                 src={logo.data_url}
                 alt=""
-                className="size-8 rounded-md object-cover border border-border shrink-0"
+                className="size-8 rounded-lg object-cover border border-border shrink-0"
               />
             ) : (
               <img
                 src="/app-logo.png"
                 alt="My Schedule App"
-                className="size-8 rounded-md object-cover shrink-0"
+                className="size-8 rounded-lg object-cover shrink-0"
               />
             )}
             <div className="min-w-0">
               <p className="text-sm font-semibold truncate">
-                {business?.name ?? "My Schedule App"}
+                {business?.name ?? t("common.appName")}
               </p>
               <p className="text-[11px] text-muted-foreground truncate">
-                My Schedule App
+                {t("common.appName")}
               </p>
             </div>
           </div>
@@ -91,7 +97,10 @@ export function AppShell() {
             variant="ghost"
             size="icon"
             onClick={toggleTheme}
-            aria-label="Toggle theme"
+            aria-label={t("nav.toggleTheme")}
+            title={
+              mode === "dark" ? t("nav.switchToLight") : t("nav.switchToDark")
+            }
           >
             {mode === "dark" ? (
               <Sun className="size-4" />
@@ -101,42 +110,61 @@ export function AppShell() {
           </Button>
         </div>
 
+        {/* Always-available primary action */}
+        <div className="shrink-0 px-3 pt-3 pb-1 hidden sm:block">
+          <Button
+            className="w-full justify-center"
+            onClick={() => setQuickBookOpen(true)}
+          >
+            <Plus className="size-4" />
+            {t("common.newAppointment")}
+          </Button>
+        </div>
+
         <nav
           aria-label="Main navigation"
-          className="p-2 flex sm:flex-col gap-1 overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto flex-1"
+          className="p-2 sm:px-3 sm:py-2 flex sm:flex-col gap-1 overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto flex-1"
         >
+          <p className="hidden sm:block px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+            {t("nav.daily")}
+          </p>
+
           <NavLink to="/" end className={navLinkClass}>
             <Home className="size-4" />
-            <span>Dashboard</span>
+            <span>{t("nav.home")}</span>
           </NavLink>
 
           <NavLink to="/calendar" className={navLinkClass}>
             <CalendarDays className="size-4" />
-            <span>Calendar</span>
+            <span>{t("nav.calendar")}</span>
           </NavLink>
 
           <NavLink to="/appointments" className={navLinkClass}>
             <CalendarClock className="size-4" />
-            <span>Appointments</span>
+            <span>{t("nav.appointments")}</span>
           </NavLink>
 
           <NavLink to="/clients" className={navLinkClass}>
             <Users className="size-4" />
-            <span>Clients</span>
+            <span>{t("nav.clients")}</span>
           </NavLink>
 
           <NavLink to="/services" className={navLinkClass}>
             <Briefcase className="size-4" />
-            <span>Services</span>
+            <span>{t("nav.services")}</span>
           </NavLink>
+
+          <p className="hidden sm:block px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+            {t("nav.manage")}
+          </p>
 
           <NavLink
             to="/reminders"
             className={({ isActive }) =>
-              `flex items-center justify-between gap-2 shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+              `flex items-center justify-between gap-2 shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                 isActive
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                  ? "bg-primary text-primary-foreground shadow-2xs"
+                  : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
               }`
             }
           >
@@ -144,11 +172,13 @@ export function AppShell() {
               <>
                 <span className="flex items-center gap-2.5">
                   <Bell className="size-4" />
-                  <span>Reminders</span>
+                  <span>{t("nav.notifications")}</span>
                 </span>
                 {unreadCount > 0 && (
                   <span
-                    aria-label={`${unreadCount} unread notifications`}
+                    aria-label={t("nav.unreadNotifications", {
+                      count: unreadCount,
+                    })}
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
                       isActive
                         ? "bg-primary-foreground text-primary"
@@ -164,28 +194,24 @@ export function AppShell() {
 
           <NavLink to="/reports" className={navLinkClass}>
             <BarChart3 className="size-4" />
-            <span>Reports</span>
-          </NavLink>
-
-          <NavLink to="/backups" className={navLinkClass}>
-            <DatabaseBackup className="size-4" />
-            <span>Backups &amp; Exports</span>
+            <span>{t("nav.reports")}</span>
           </NavLink>
 
           <NavLink to="/settings" className={navLinkClass}>
             <Settings className="size-4" />
-            <span>Settings</span>
+            <span>{t("nav.settings")}</span>
           </NavLink>
         </nav>
 
-        <div className="shrink-0 p-2 shadow-[0_-1px_0_rgb(128_128_128/0.12)]">
+        <div className="shrink-0 p-2 sm:px-3 border-t border-border">
           <button
             type="button"
             onClick={handleExitApp}
-            className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title={t("nav.quitAppTooltip")}
+            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
           >
-            <LogOut className="size-4" />
-            <span>Exit</span>
+            <Power className="size-4" />
+            <span>{t("nav.quitApp")}</span>
           </button>
         </div>
       </aside>
@@ -196,6 +222,9 @@ export function AppShell() {
       </main>
       <ReminderAlertModal />
       <MissedAppointmentsModal />
+      {quickBookOpen && (
+        <QuickAppointmentModal onClose={() => setQuickBookOpen(false)} />
+      )}
     </div>
   );
 }

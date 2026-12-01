@@ -8,7 +8,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useTranslation } from "@/i18n";
+import { formatFriendlyTimeRange } from "@/lib/dateTimeFormat";
 import type { AppointmentDetail } from "@/services/appointments";
+import { useThemeStore } from "@/stores/theme.store";
 import {
   useAcknowledgeMissedAppointments,
   useCancelAppointment,
@@ -17,7 +20,9 @@ import {
 } from "../hooks/useAppointments";
 
 export function MissedAppointmentsModal() {
+  const { t, language } = useTranslation();
   const navigate = useNavigate();
+  const use24Hour = useThemeStore((s) => s.timeFormat === "24h");
   const { data: missedAppointments = [] } =
     useUnacknowledgedMissedAppointments();
   const acknowledge = useAcknowledgeMissedAppointments();
@@ -70,12 +75,13 @@ export function MissedAppointmentsModal() {
                 className="text-base font-semibold truncate"
               >
                 {missedAppointments.length === 1
-                  ? "1 Missed Appointment"
-                  : `${missedAppointments.length} Missed Appointments`}
+                  ? t("appointments.missedOneTitle")
+                  : t("appointments.missedManyTitle", {
+                      count: missedAppointments.length,
+                    })}
               </h2>
               <p className="text-xs text-muted-foreground">
-                These scheduled appointments passed without being marked
-                completed or cancelled.
+                {t("appointments.missedSubtitle")}
               </p>
             </div>
           </div>
@@ -86,7 +92,7 @@ export function MissedAppointmentsModal() {
             size="icon"
             disabled={busy}
             onClick={() => void acknowledge.mutateAsync(null)}
-            aria-label="Acknowledge and close missed appointments modal"
+            aria-label={t("appointments.acknowledgeClose")}
           >
             <X className="size-4" />
           </Button>
@@ -105,7 +111,7 @@ export function MissedAppointmentsModal() {
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                     <AlertTriangle className="size-3" aria-hidden="true" />
-                    Missed
+                    {t("common.missed")}
                   </span>
                   {appt.session_plan_title && (
                     <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground">
@@ -116,8 +122,11 @@ export function MissedAppointmentsModal() {
               </div>
 
               <p className="text-xs text-muted-foreground">
-                {appt.start_local.replace("T", " ")} –{" "}
-                {appt.end_local.slice(11)} ({appt.timezone}) ·{" "}
+                {formatFriendlyTimeRange(appt.start_local, appt.end_local, {
+                  use24Hour,
+                  language,
+                })}{" "}
+                ·{" "}
                 {appt.services.map((s) => s.service_name_snapshot).join(", ")}
               </p>
 
@@ -130,7 +139,7 @@ export function MissedAppointmentsModal() {
                   onClick={() => void handleOpenAppointment(appt)}
                 >
                   <CalendarClock className="size-3.5" />
-                  Open / Reschedule
+                  {t("appointments.openReschedule")}
                 </Button>
                 <Button
                   type="button"
@@ -140,7 +149,7 @@ export function MissedAppointmentsModal() {
                   onClick={() => void completeAppt.mutateAsync(appt.id)}
                 >
                   <CheckCircle2 className="size-3.5" />
-                  Mark Completed
+                  {t("appointments.markCompleted")}
                 </Button>
                 <Button
                   type="button"
@@ -150,7 +159,7 @@ export function MissedAppointmentsModal() {
                   onClick={() => void cancelAppt.mutateAsync(appt.id)}
                 >
                   <XCircle className="size-3.5" />
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
               </div>
             </div>
@@ -159,7 +168,7 @@ export function MissedAppointmentsModal() {
 
         <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3.5 shrink-0 bg-muted/20">
           <p className="text-xs text-muted-foreground">
-            Unresolved sessions stay marked as Missed for your records.
+            {t("appointments.missedFooter")}
           </p>
           <Button
             type="button"
@@ -168,7 +177,7 @@ export function MissedAppointmentsModal() {
             disabled={busy}
             onClick={() => void acknowledge.mutateAsync(null)}
           >
-            Acknowledge &amp; Close
+            {t("appointments.acknowledgeClose")}
           </Button>
         </div>
       </div>

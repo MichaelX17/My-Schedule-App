@@ -1,44 +1,91 @@
+import type { AppLanguage } from "@/i18n/types";
 import type { AppointmentDetail } from "@/services/appointments";
 import type { CalendarView } from "@/services/calendar";
 
-const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-const WEEKDAY_LONG = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-] as const;
-const MONTH_SHORT = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
-const MONTH_LONG = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-] as const;
+const WEEKDAY_SHORT_BY_LANG: Record<AppLanguage, readonly string[]> = {
+  en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  es: ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"],
+};
+const WEEKDAY_LONG_BY_LANG: Record<AppLanguage, readonly string[]> = {
+  en: [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+  ],
+  es: [
+    "Domingo",
+    "Lunes",
+    "Martes",
+    "Miércoles",
+    "Jueves",
+    "Viernes",
+    "Sábado",
+  ],
+};
+const MONTH_SHORT_BY_LANG: Record<AppLanguage, readonly string[]> = {
+  en: [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ],
+  es: [
+    "Ene",
+    "Feb",
+    "Mar",
+    "Abr",
+    "May",
+    "Jun",
+    "Jul",
+    "Ago",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dic",
+  ],
+};
+const MONTH_LONG_BY_LANG: Record<AppLanguage, readonly string[]> = {
+  en: [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ],
+  es: [
+    "Enero",
+    "Febrero",
+    "Marzo",
+    "Abril",
+    "Mayo",
+    "Junio",
+    "Julio",
+    "Agosto",
+    "Septiembre",
+    "Octubre",
+    "Noviembre",
+    "Diciembre",
+  ],
+};
 
 export const AGENDA_WINDOW_DAYS = 14;
 
@@ -128,7 +175,10 @@ export function enumerateDates(startYmd: string, endYmd: string): string[] {
 }
 
 /** Formats weekday/day/month metadata for a YYYY-MM-DD string using UTC calendar math. */
-export function formatDayHeader(ymd: string): {
+export function formatDayHeader(
+  ymd: string,
+  language: AppLanguage = "en"
+): {
   weekdayShort: string;
   weekdayLong: string;
   monthShort: string;
@@ -140,10 +190,10 @@ export function formatDayHeader(ymd: string): {
   const dt = new Date(Date.UTC(year, month - 1, day));
   const dow = dt.getUTCDay();
   return {
-    weekdayShort: WEEKDAY_SHORT[dow] ?? "",
-    weekdayLong: WEEKDAY_LONG[dow] ?? "",
-    monthShort: MONTH_SHORT[month - 1] ?? "",
-    monthLong: MONTH_LONG[month - 1] ?? "",
+    weekdayShort: WEEKDAY_SHORT_BY_LANG[language][dow] ?? "",
+    weekdayLong: WEEKDAY_LONG_BY_LANG[language][dow] ?? "",
+    monthShort: MONTH_SHORT_BY_LANG[language][month - 1] ?? "",
+    monthLong: MONTH_LONG_BY_LANG[language][month - 1] ?? "",
     dayNum: day,
     year,
   };
@@ -154,19 +204,32 @@ export function formatRangeHeading(
   view: CalendarView,
   anchorYmd: string,
   rangeStartYmd: string,
-  rangeEndYmd: string
+  rangeEndYmd: string,
+  language: AppLanguage = "en"
 ): string {
   if (view === "day") {
-    const d = formatDayHeader(anchorYmd);
+    const d = formatDayHeader(anchorYmd, language);
+    if (language === "es") {
+      return `${d.weekdayLong}, ${d.dayNum} de ${d.monthLong.toLowerCase()} de ${d.year}`;
+    }
     return `${d.weekdayLong}, ${d.monthLong} ${d.dayNum}, ${d.year}`;
   }
   if (view === "month") {
-    const d = formatDayHeader(anchorYmd);
+    const d = formatDayHeader(anchorYmd, language);
     return `${d.monthLong} ${d.year}`;
   }
-  const s = formatDayHeader(rangeStartYmd);
-  const e = formatDayHeader(rangeEndYmd);
+  const s = formatDayHeader(rangeStartYmd, language);
+  const e = formatDayHeader(rangeEndYmd, language);
   const prefix = view === "agenda" ? "Agenda: " : "";
+  if (language === "es") {
+    if (s.year === e.year && s.monthShort === e.monthShort) {
+      return `${prefix}${s.dayNum} – ${e.dayNum} ${s.monthShort}, ${s.year}`;
+    }
+    if (s.year === e.year) {
+      return `${prefix}${s.dayNum} ${s.monthShort} – ${e.dayNum} ${e.monthShort}, ${s.year}`;
+    }
+    return `${prefix}${s.dayNum} ${s.monthShort} ${s.year} – ${e.dayNum} ${e.monthShort} ${e.year}`;
+  }
   if (s.year === e.year && s.monthShort === e.monthShort) {
     return `${prefix}${s.monthShort} ${s.dayNum} – ${e.dayNum}, ${s.year}`;
   }

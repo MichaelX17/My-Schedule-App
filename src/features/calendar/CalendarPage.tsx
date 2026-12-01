@@ -10,6 +10,7 @@ import {
 import { useClientsList } from "@/features/clients/hooks/useClients";
 import { useOnboardingStatus } from "@/features/onboarding/hooks/useBusinessProfile";
 import { useServicesList } from "@/features/services/hooks/useServices";
+import { useTranslation } from "@/i18n";
 import type { AppointmentStatus } from "@/services/appointments";
 import { extractErrorMessage } from "@/services/business";
 import type { CalendarView } from "@/services/calendar";
@@ -52,6 +53,7 @@ function useIsNarrowWindow(): boolean {
 }
 
 export function CalendarPage() {
+  const { t, language } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [statusFilter, setStatusFilter] = useState<AppointmentStatus | "all">(
     "all"
@@ -138,10 +140,16 @@ export function CalendarPage() {
 
   const rangeHeading = useMemo(() => {
     if (!activeAnchor || !rangeStart || !rangeEnd) {
-      return "Loading calendar...";
+      return t("calendar.loadingCalendar");
     }
-    return formatRangeHeading(effectiveView, activeAnchor, rangeStart, rangeEnd);
-  }, [effectiveView, activeAnchor, rangeStart, rangeEnd]);
+    return formatRangeHeading(
+      effectiveView,
+      activeAnchor,
+      rangeStart,
+      rangeEnd,
+      language
+    );
+  }, [effectiveView, activeAnchor, rangeStart, rangeEnd, language, t]);
 
   const narrowFallbackActive =
     isNarrow && (requestedView === "week" || requestedView === "month");
@@ -175,8 +183,7 @@ export function CalendarPage() {
         >
           <Info className="size-4 shrink-0" aria-hidden="true" />
           <span>
-            Showing compact Agenda view for narrow windows. Widen the window to
-            view the full {requestedView} grid, or switch to Day view.
+            {t("calendar.narrowFallback", { view: requestedView })}
           </span>
         </div>
       )}
@@ -188,7 +195,7 @@ export function CalendarPage() {
         >
           <AlertCircle className="size-4 mt-0.5 shrink-0" />
           <div>
-            <p className="font-medium">Unable to load calendar appointments</p>
+            <p className="font-medium">{t("calendar.unableToLoad")}</p>
             <p className="text-xs text-muted-foreground mt-0.5">
               {extractErrorMessage(error)}
             </p>
@@ -196,7 +203,7 @@ export function CalendarPage() {
         </div>
       ) : isLoading && !data ? (
         <div className="rounded-xl border border-border bg-card py-16 text-center text-sm text-muted-foreground">
-          Loading schedule...
+          {t("calendar.loadingSchedule")}
         </div>
       ) : (
         <div className={isFetching ? "opacity-80 transition-opacity" : ""}>

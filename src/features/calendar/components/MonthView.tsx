@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { useTranslation } from "@/i18n";
+import type { AppLanguage } from "@/i18n/types";
 import type { AppointmentDetail } from "@/services/appointments";
 import {
   enumerateDates,
@@ -8,7 +10,10 @@ import {
 } from "../utils/calendarDate";
 import { AppointmentEventCard } from "./AppointmentEventCard";
 
-const WEEKDAY_COLUMNS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+const WEEKDAY_COLUMNS_BY_LANG: Record<AppLanguage, readonly string[]> = {
+  en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+  es: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
+};
 const MAX_VISIBLE_CHIPS = 3;
 
 interface MonthViewProps {
@@ -28,6 +33,8 @@ export function MonthView({
   appointments,
   onSelectDay,
 }: MonthViewProps) {
+  const { t, language } = useTranslation();
+  const weekdayColumns = WEEKDAY_COLUMNS_BY_LANG[language];
   const { month: anchorMonth } = parseYmd(anchorDate);
   const days = useMemo(
     () => enumerateDates(rangeStartYmd, rangeEndYmd),
@@ -41,7 +48,7 @@ export function MonthView({
     >
       <div className="min-w-[820px]">
         <div className="grid grid-cols-7 bg-muted/30 shadow-[0_1px_0_rgb(128_128_128/0.12)]">
-          {WEEKDAY_COLUMNS.map((label) => (
+          {weekdayColumns.map((label) => (
             <div
               key={label}
               className="px-2 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground"
@@ -54,7 +61,7 @@ export function MonthView({
         <div className="grid grid-cols-7 auto-rows-fr">
           {days.map((dayYmd) => {
             const { month } = parseYmd(dayYmd);
-            const header = formatDayHeader(dayYmd);
+            const header = formatDayHeader(dayYmd, language);
             const inCurrentMonth = month === anchorMonth;
             const isToday = dayYmd === todayYmd;
             const dayAppts = getAppointmentsForDay(appointments, dayYmd);
@@ -109,7 +116,7 @@ export function MonthView({
                       onClick={() => onSelectDay(dayYmd)}
                       className="w-full rounded px-1.5 py-0.5 text-left text-[11px] font-medium text-primary hover:bg-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      +{overflowCount} more
+                      {t("reminders.moreCount", { count: overflowCount })}
                     </button>
                   )}
                 </div>

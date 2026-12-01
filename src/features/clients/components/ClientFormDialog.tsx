@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useTranslation } from "@/i18n";
 import { extractErrorMessage } from "@/services/business";
 import type { Client } from "@/services/clients";
 import {
@@ -30,6 +31,7 @@ export function ClientFormDialog({
   onClose,
   onSubmit,
 }: ClientFormDialogProps) {
+  const { t } = useTranslation();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
@@ -99,7 +101,9 @@ export function ClientFormDialog({
       <div className="w-full max-w-lg rounded-xl border border-border bg-card text-card-foreground shadow-lg overflow-hidden">
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <h2 id="client-dialog-title" className="text-lg font-semibold">
-            {mode === "create" ? "New Client" : "Edit Client"}
+            {mode === "create"
+              ? t("clients.newClientTitle")
+              : t("clients.editClientTitle")}
           </h2>
           <Button
             type="button"
@@ -107,7 +111,7 @@ export function ClientFormDialog({
             size="icon"
             onClick={handleClose}
             disabled={isSubmitting}
-            aria-label="Close dialog"
+            aria-label={t("common.closeDialog")}
           >
             <X className="size-4" />
           </Button>
@@ -116,11 +120,12 @@ export function ClientFormDialog({
         <form onSubmit={handleSubmit(handleFormSubmit)} className="p-6 space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="client-full-name">
-              Full Name <span className="text-destructive">*</span>
+              {t("appointments.fullName")}{" "}
+              <span className="text-destructive">*</span>
             </Label>
             <Input
               id="client-full-name"
-              placeholder="e.g. Maria Garcia"
+              placeholder={t("clients.fullNamePlaceholder")}
               autoFocus
               aria-invalid={Boolean(errors.full_name)}
               {...register("full_name")}
@@ -134,7 +139,7 @@ export function ClientFormDialog({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="client-phone">Phone</Label>
+              <Label htmlFor="client-phone">{t("onboarding.phone")}</Label>
               <Input
                 id="client-phone"
                 placeholder="+34 600 000 000"
@@ -148,7 +153,7 @@ export function ClientFormDialog({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="client-email">Email</Label>
+              <Label htmlFor="client-email">{t("onboarding.email")}</Label>
               <Input
                 id="client-email"
                 type="email"
@@ -165,10 +170,10 @@ export function ClientFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="client-address">Address</Label>
+            <Label htmlFor="client-address">{t("clients.address")}</Label>
             <Input
               id="client-address"
-              placeholder="Optional street address or location"
+              placeholder={t("clients.addressPlaceholder")}
               {...register("address")}
             />
             {errors.address && (
@@ -179,11 +184,11 @@ export function ClientFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="client-notes">General Notes</Label>
+            <Label htmlFor="client-notes">{t("clients.generalNotes")}</Label>
             <textarea
               id="client-notes"
               rows={3}
-              placeholder="Optional general notes (scheduling preferences, etc.)"
+              placeholder={t("clients.notesPlaceholder")}
               className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
               {...register("notes")}
             />
@@ -210,14 +215,14 @@ export function ClientFormDialog({
               onClick={handleClose}
               disabled={isSubmitting}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting
-                ? "Saving..."
+                ? t("common.saving")
                 : mode === "create"
-                  ? "Create Client"
-                  : "Save Changes"}
+                  ? t("clients.saveClient")
+                  : t("common.saveChanges")}
             </Button>
           </div>
         </form>

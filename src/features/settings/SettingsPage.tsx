@@ -3,15 +3,18 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Bell,
+  Building2,
   CheckCircle2,
+  Clock,
   Copy,
   DatabaseBackup,
   Eye,
   EyeOff,
+  Globe,
   HardDrive,
   ImagePlus,
   Monitor,
@@ -19,11 +22,14 @@ import {
   Palette,
   Sun,
   Trash2,
+  Wrench,
 } from "lucide-react";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { BackupsExportsPanel } from "@/features/backups/BackupsExportsPage";
 import {
   useBusinessLogo,
   useOnboardingStatus,
@@ -31,6 +37,8 @@ import {
   useUpdateBusinessProfile,
   useUploadBusinessLogo,
 } from "@/features/onboarding/hooks/useBusinessProfile";
+import { LANGUAGE_OPTIONS, useTranslation } from "@/i18n";
+import { formatFriendlyTimezone } from "@/lib/dateTimeFormat";
 import { getAvailableTimezones } from "@/lib/timezones";
 import { extractErrorMessage } from "@/services/business";
 import type { AccentColor, ThemeMode } from "@/services/settings";
@@ -40,29 +48,31 @@ import {
   getStorageInfo,
   isTauriRuntime,
 } from "@/services/tauri";
-import { useAppSettings, useUpdateAppSettings } from "./hooks/useAppSettings";
+import { useThemeStore, type TimeFormat } from "@/stores/theme.store";
 import { UpdatesSection } from "./components/UpdatesSection";
+import {
+  useAppSettings,
+  useAutostartEnabled,
+  useSetAutostartEnabled,
+  useUpdateAppSettings,
+} from "./hooks/useAppSettings";
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
-const THEME_OPTIONS: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "System", icon: Monitor },
-];
+type SettingsTab =
+  | "business"
+  | "appearance"
+  | "reminders"
+  | "backups"
+  | "advanced";
 
-const ACCENT_OPTIONS: {
-  value: AccentColor;
-  label: string;
-  swatchClass: string;
-}[] = [
-  { value: "slate", label: "Slate", swatchClass: "bg-slate-700 dark:bg-slate-200" },
-  { value: "blue", label: "Blue", swatchClass: "bg-blue-600 dark:bg-blue-400" },
-  { value: "emerald", label: "Emerald", swatchClass: "bg-emerald-600 dark:bg-emerald-400" },
-  { value: "violet", label: "Violet", swatchClass: "bg-violet-600 dark:bg-violet-400" },
-  { value: "amber", label: "Amber", swatchClass: "bg-amber-600 dark:bg-amber-400" },
-  { value: "rose", label: "Rose", swatchClass: "bg-rose-600 dark:bg-rose-400" },
+const VALID_TABS: SettingsTab[] = [
+  "business",
+  "appearance",
+  "reminders",
+  "backups",
+  "advanced",
 ];
 
 const profileSchema = z.object({
@@ -94,12 +104,100 @@ const profileSchema = z.object({
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
+function parseSettingsTab(raw: string | null): SettingsTab {
+  if (raw && VALID_TABS.includes(raw as SettingsTab)) {
+    return raw as SettingsTab;
+  }
+  return "business";
+}
+
 export function SettingsPage() {
+  const { t, language, setLanguage } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = parseSettingsTab(searchParams.get("tab"));
+
+  const settingsTabs: {
+    id: SettingsTab;
+    label: string;
+    icon: typeof Building2;
+  }[] = [
+    { id: "business", label: t("settings.tabBusiness"), icon: Building2 },
+    { id: "appearance", label: t("settings.tabAppearance"), icon: Palette },
+    { id: "reminders", label: t("settings.tabReminders"), icon: Bell },
+    { id: "backups", label: t("settings.tabBackups"), icon: DatabaseBackup },
+    { id: "advanced", label: t("settings.tabAdvanced"), icon: Wrench },
+  ];
+
+  const themeOptions: { value: ThemeMode; label: string; icon: typeof Sun }[] =
+    [
+      { value: "light", label: t("settings.themeLight"), icon: Sun },
+      { value: "dark", label: t("settings.themeDark"), icon: Moon },
+      { value: "system", label: t("settings.themeSystem"), icon: Monitor },
+    ];
+
+  const accentOptions: {
+    value: AccentColor;
+    label: string;
+    swatchClass: string;
+  }[] = [
+    {
+      value: "slate",
+      label: t("settings.accentSlate"),
+      swatchClass: "bg-slate-700 dark:bg-slate-200",
+    },
+    {
+      value: "blue",
+      label: t("settings.accentBlue"),
+      swatchClass: "bg-blue-600 dark:bg-blue-400",
+    },
+    {
+      value: "emerald",
+      label: t("settings.accentEmerald"),
+      swatchClass: "bg-emerald-600 dark:bg-emerald-400",
+    },
+    {
+      value: "violet",
+      label: t("settings.accentViolet"),
+      swatchClass: "bg-violet-600 dark:bg-violet-400",
+    },
+    {
+      value: "amber",
+      label: t("settings.accentAmber"),
+      swatchClass: "bg-amber-600 dark:bg-amber-400",
+    },
+    {
+      value: "rose",
+      label: t("settings.accentRose"),
+      swatchClass: "bg-rose-600 dark:bg-rose-400",
+    },
+  ];
+
+  const timeFormatOptions: {
+    value: TimeFormat;
+    label: string;
+    example: string;
+  }[] = [
+    { value: "12h", label: t("settings.clock12h"), example: "2:30 PM" },
+    { value: "24h", label: t("settings.clock24h"), example: "14:30" },
+  ];
+
+  const setActiveTab = (tab: SettingsTab) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", tab);
+    setSearchParams(next, { replace: true });
+    setSaveMessage(null);
+    setErrorMessage(null);
+  };
+
+  const { timeFormat, setTimeFormat } = useThemeStore();
   const { data: status } = useOnboardingStatus();
   const business = status?.business ?? null;
 
   const { data: logo } = useBusinessLogo(Boolean(business?.logo_filename));
   const { data: appSettings } = useAppSettings();
+  const { data: autostartEnabled = false, isLoading: loadingAutostart } =
+    useAutostartEnabled();
+  const setAutostart = useSetAutostartEnabled();
   const { data: appInfo } = useQuery({
     queryKey: ["system", "app-info"],
     queryFn: getAppInfo,
@@ -194,7 +292,7 @@ export function SettingsPage() {
         website: values.website || null,
         timezone: values.timezone,
       });
-      setSaveMessage("Business profile saved.");
+      setSaveMessage(t("settings.businessSavedMsg"));
     } catch (err) {
       setErrorMessage(extractErrorMessage(err));
     }
@@ -217,18 +315,18 @@ export function SettingsPage() {
     if (!file) return;
 
     if (!ALLOWED_LOGO_TYPES.includes(file.type)) {
-      setErrorMessage("Please select a PNG, JPEG, or WebP image.");
+      setErrorMessage(t("onboarding.logoTypeError"));
       return;
     }
     if (file.size > MAX_LOGO_BYTES) {
-      setErrorMessage("Logo file is too large (maximum 2 MB).");
+      setErrorMessage(t("onboarding.logoSizeError"));
       return;
     }
 
     try {
       const buffer = await file.arrayBuffer();
       await uploadLogo.mutateAsync(Array.from(new Uint8Array(buffer)));
-      setSaveMessage("Business logo updated.");
+      setSaveMessage(t("settings.logoUpdatedMsg"));
     } catch (err) {
       setErrorMessage(extractErrorMessage(err));
     } finally {
@@ -241,7 +339,7 @@ export function SettingsPage() {
     setErrorMessage(null);
     try {
       await removeLogo.mutateAsync();
-      setSaveMessage("Business logo removed.");
+      setSaveMessage(t("settings.logoRemovedMsg"));
     } catch (err) {
       setErrorMessage(extractErrorMessage(err));
     }
@@ -261,17 +359,28 @@ export function SettingsPage() {
     }
   };
 
+  const handleAutostartChange = async (enabled: boolean) => {
+    setSaveMessage(null);
+    setErrorMessage(null);
+    try {
+      const saved = await setAutostart.mutateAsync(enabled);
+      setSaveMessage(
+        saved ? t("settings.autostartOnMsg") : t("settings.autostartOffMsg")
+      );
+    } catch (err) {
+      setErrorMessage(extractErrorMessage(err));
+    }
+  };
+
   const handleSaveRetention = async () => {
     const parsed = Number(retentionInput);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 365) {
-      setErrorMessage(
-        "Automatic backup retention must be a whole number between 1 and 365."
-      );
+      setErrorMessage(t("settings.retentionLabel"));
       return;
     }
     await handlePrefChange(
       { auto_backup_retention: parsed },
-      `Automatic backup retention updated to ${parsed}.`
+      t("settings.retentionSavedMsg", { count: parsed })
     );
     setRetentionDraft(null);
   };
@@ -279,9 +388,11 @@ export function SettingsPage() {
   const handleCopyText = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setSaveMessage(`${label} copied to clipboard.`);
+      setSaveMessage(t("common.copiedToClipboard", { label }));
     } catch {
-      setErrorMessage(`Unable to copy ${label.toLowerCase()} to clipboard.`);
+      setErrorMessage(
+        t("common.copyFailed", { label: label.toLowerCase() })
+      );
     }
   };
 
@@ -302,20 +413,50 @@ export function SettingsPage() {
     <PageLayout
       maxWidth="4xl"
       header={
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage business details, appearance, reminders, automatic backups,
-            and local storage diagnostics.
-          </p>
+        <div className="space-y-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {t("settings.title")}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t("settings.subtitle")}
+            </p>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Settings sections"
+            className="flex items-center gap-1 overflow-x-auto pb-0.5"
+          >
+            {settingsTabs.map((tab) => {
+              const Icon = tab.icon;
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-2 shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                    selected
+                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       }
     >
-
       {saveMessage && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/5 px-4 py-3 text-sm text-foreground"
+          className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/8 px-4 py-3 text-sm text-foreground"
         >
           <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{saveMessage}</span>
@@ -331,547 +472,708 @@ export function SettingsPage() {
         </div>
       )}
 
-      {/* 1. Appearance */}
-      <section
-        aria-label="Appearance settings"
-        className="rounded-xl border border-border bg-card p-5 space-y-5"
-      >
-        <div className="flex items-center gap-2">
-          <Palette className="size-4 text-primary" aria-hidden="true" />
-          <h2 className="text-base font-semibold">Appearance</h2>
-        </div>
-
-        <div className="space-y-2">
-          <Label>Theme</Label>
-          <div
-            role="group"
-            aria-label="Theme mode"
-            className="grid grid-cols-3 gap-2 max-w-md"
-          >
-            {THEME_OPTIONS.map((opt) => {
-              const Icon = opt.icon;
-              const active = (appSettings?.theme_mode ?? "system") === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() =>
-                    void handlePrefChange(
-                      { theme_mode: opt.value },
-                      `Theme set to ${opt.label}.`
-                    )
-                  }
-                  className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    active
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-background text-foreground hover:bg-accent"
-                  }`}
-                >
-                  <Icon className="size-4" aria-hidden="true" />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label>Accent Color</Label>
-          <p className="text-xs text-muted-foreground">
-            All presets are tuned for readable contrast in both Light and Dark
-            themes.
-          </p>
-          <div
-            role="group"
-            aria-label="Accent color"
-            className="flex flex-wrap gap-2"
-          >
-            {ACCENT_OPTIONS.map((opt) => {
-              const active =
-                (appSettings?.accent_color ?? "slate") === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() =>
-                    void handlePrefChange(
-                      { accent_color: opt.value },
-                      `Accent color set to ${opt.label}.`
-                    )
-                  }
-                  className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    active
-                      ? "border-primary bg-accent text-accent-foreground ring-1 ring-primary"
-                      : "border-border bg-background text-foreground hover:bg-accent/50"
-                  }`}
-                >
-                  <span
-                    className={`size-3 rounded-full ${opt.swatchClass}`}
-                    aria-hidden="true"
-                  />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Business Profile & Timezone */}
-      <section
-        aria-label="Business profile settings"
-        className="rounded-xl border border-border bg-card p-5 space-y-5"
-      >
-        <div>
-          <h2 className="text-base font-semibold">
-            Business Profile &amp; Timezone
-          </h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Stored appointment instants always remain in UTC. Changing the
-            business timezone updates how calendar views, reports, and reminders
-            interpret local dates and recalculates pending reminders.
-          </p>
-        </div>
-
-        {/* Logo Controls */}
-        <div className="flex flex-wrap items-center gap-4 pb-4 border-b border-border">
-          {logo ? (
-            <img
-              src={logo.data_url}
-              alt="Business logo"
-              className="size-14 rounded-lg border border-border object-cover"
-            />
-          ) : (
-            <div className="size-14 rounded-lg border border-dashed border-border bg-muted/40 flex items-center justify-center text-xs text-muted-foreground">
-              No logo
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleLogoFileChange}
-              className="hidden"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={uploadLogo.isPending}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <ImagePlus className="size-4" />
-              {logo ? "Replace Logo" : "Upload Logo"}
-            </Button>
-            {logo && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={removeLogo.isPending}
-                onClick={handleRemoveLogo}
-              >
-                <Trash2 className="size-4" />
-                Remove
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmit(onSubmitProfile)} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-business-name">Business Name *</Label>
-              <Input
-                id="settings-business-name"
-                {...register("name")}
-                aria-invalid={Boolean(errors.name)}
-              />
-              {errors.name && (
-                <p className="text-xs text-destructive">
-                  {errors.name.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-timezone">
-                Business Timezone (IANA) *
-              </Label>
-              <select
-                id="settings-timezone"
-                {...register("timezone")}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {timezones.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
-                ))}
-              </select>
-              {errors.timezone && (
-                <p className="text-xs text-destructive">
-                  {errors.timezone.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-phone">Phone</Label>
-              <Input id="settings-phone" {...register("phone")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-email">Email</Label>
-              <Input id="settings-email" type="email" {...register("email")} />
-              {errors.email && (
-                <p className="text-xs text-destructive">
-                  {errors.email.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-address">Address</Label>
-              <Input id="settings-address" {...register("address")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-city">City</Label>
-              <Input id="settings-city" {...register("city")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-region">State / Region</Label>
-              <Input id="settings-region" {...register("region")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-postal">Postal Code</Label>
-              <Input id="settings-postal" {...register("postal_code")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-country">Country</Label>
-              <Input id="settings-country" {...register("country")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="settings-website">Website</Label>
-              <Input id="settings-website" {...register("website")} />
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              disabled={!isDirty || updateProfile.isPending}
-            >
-              {updateProfile.isPending ? "Saving..." : "Save Business Details"}
-            </Button>
-          </div>
-        </form>
-      </section>
-
-      {/* 3. Reminders & Notifications */}
-      <section
-        aria-label="Reminder preferences"
-        className="rounded-xl border border-border bg-card p-5 space-y-4"
-      >
-        <div className="flex items-center gap-2">
-          <Bell className="size-4 text-primary" aria-hidden="true" />
-          <h2 className="text-base font-semibold">
-            Reminders &amp; Notifications
-          </h2>
-        </div>
-
-        <div className="space-y-3 text-sm">
-          <label className="flex items-center justify-between gap-3">
-            <span>Enable appointment reminders</span>
-            <input
-              type="checkbox"
-              checked={appSettings?.reminders_enabled ?? true}
-              onChange={(e) =>
-                void handlePrefChange({
-                  reminders_enabled: e.target.checked,
-                })
-              }
-              className="size-4 accent-primary"
-            />
-          </label>
-
-          <label className="flex items-center justify-between gap-3">
-            <span>One day before appointment (same business-local time)</span>
-            <input
-              type="checkbox"
-              disabled={!(appSettings?.reminders_enabled ?? true)}
-              checked={appSettings?.reminder_one_day_before ?? true}
-              onChange={(e) =>
-                void handlePrefChange({
-                  reminder_one_day_before: e.target.checked,
-                })
-              }
-              className="size-4 accent-primary"
-            />
-          </label>
-
-          <label className="flex items-center justify-between gap-3">
-            <span>One hour before appointment</span>
-            <input
-              type="checkbox"
-              disabled={!(appSettings?.reminders_enabled ?? true)}
-              checked={appSettings?.reminder_one_hour_before ?? true}
-              onChange={(e) =>
-                void handlePrefChange({
-                  reminder_one_hour_before: e.target.checked,
-                })
-              }
-              className="size-4 accent-primary"
-            />
-          </label>
-
-          <label className="flex items-center justify-between gap-3">
-            <span>
-              Appointment-day summary (once on first app launch each local day)
-            </span>
-            <input
-              type="checkbox"
-              disabled={!(appSettings?.reminders_enabled ?? true)}
-              checked={appSettings?.reminder_day_of_launch ?? true}
-              onChange={(e) =>
-                void handlePrefChange({
-                  reminder_day_of_launch: e.target.checked,
-                })
-              }
-              className="size-4 accent-primary"
-            />
-          </label>
-
-          <label className="flex items-center justify-between gap-3">
-            <span>
-              Send desktop OS notifications (in-app alerts always remain active)
-            </span>
-            <input
-              type="checkbox"
-              disabled={!(appSettings?.reminders_enabled ?? true)}
-              checked={appSettings?.os_notifications_enabled ?? true}
-              onChange={(e) =>
-                void handlePrefChange({
-                  os_notifications_enabled: e.target.checked,
-                })
-              }
-              className="size-4 accent-primary"
-            />
-          </label>
-        </div>
-
-        <p className="text-xs text-muted-foreground rounded-lg bg-muted/40 p-3">
-          Desktop notifications depend on your operating system&apos;s
-          notification permissions. Reminders cannot be delivered while My
-          Schedule App is completely closed unless a separate OS scheduled task
-          is configured; due reminders are caught up automatically on next
-          launch.
-        </p>
-      </section>
-
-      {/* 4. Backups & Storage Diagnostics */}
-      <section
-        aria-label="Backups and storage diagnostics"
-        className="rounded-xl border border-border bg-card p-5 space-y-4"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <DatabaseBackup className="size-4 text-primary" aria-hidden="true" />
+      {/* TAB 1: BUSINESS */}
+      {activeTab === "business" && (
+        <section
+          aria-label={t("settings.businessProfileTitle")}
+          className="rounded-xl border border-border bg-card p-6 space-y-6"
+        >
+          <div>
             <h2 className="text-base font-semibold">
-              Automatic Backups &amp; Storage
+              {t("settings.businessProfileTitle")}
             </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {t("settings.businessProfileHint")}
+            </p>
           </div>
-          <Link
-            to="/backups"
-            className="text-xs font-medium text-primary hover:underline"
-          >
-            Open Backups &amp; Exports
-          </Link>
-        </div>
 
-        <label className="flex items-center justify-between gap-3 text-sm">
-          <span>Enable automatic daily startup backups</span>
-          <input
-            type="checkbox"
-            checked={appSettings?.auto_backup_enabled ?? true}
-            onChange={(e) =>
-              void handlePrefChange({
-                auto_backup_enabled: e.target.checked,
-              })
-            }
-            className="size-4 accent-primary"
-          />
-        </label>
-
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
-            <Label htmlFor="auto-backup-retention">
-              Automatic backup retention (1–365, default 30)
-            </Label>
-            <Input
-              id="auto-backup-retention"
-              type="number"
-              min={1}
-              max={365}
-              value={retentionInput}
-              onChange={(e) => setRetentionDraft(e.target.value)}
-              className="w-36"
-            />
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={updateSettings.isPending}
-            onClick={handleSaveRetention}
-          >
-            Save Retention
-          </Button>
-        </div>
-
-        <div className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <HardDrive className="size-3.5" aria-hidden="true" />
-              Storage Mode:{" "}
-              {storageInfo?.mode === "portable"
-                ? "Portable (adjacent data folder beside executable)"
-                : storageInfo?.mode === "fallback"
-                  ? "Per-user fallback directory"
-                  : "Checking..."}
-            </span>
-
-            {storageInfo && (
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={() => setRevealStoragePath((v) => !v)}
-                >
-                  {revealStoragePath ? (
-                    <>
-                      <EyeOff className="size-3.5" />
-                      Hide Path
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="size-3.5" />
-                      Reveal Path
-                    </>
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={() =>
-                    void handleCopyText(storageInfo.data_dir, "Storage path")
-                  }
-                >
-                  <Copy className="size-3.5" />
-                  Copy
-                </Button>
+          {/* Logo Controls */}
+          <div className="flex flex-wrap items-center gap-4 pb-5 border-b border-border">
+            {logo ? (
+              <img
+                src={logo.data_url}
+                alt={t("onboarding.businessLogo")}
+                className="size-14 rounded-lg border border-border object-cover"
+              />
+            ) : (
+              <div className="size-14 rounded-lg border border-dashed border-border bg-muted/40 flex items-center justify-center text-xs text-muted-foreground">
+                {t("settings.noLogo")}
               </div>
             )}
-          </div>
 
-          {storageInfo?.fallback_reason && (
-            <p className="text-muted-foreground">
-              Fallback reason: {storageInfo.fallback_reason}
-            </p>
-          )}
-
-          {revealStoragePath && storageInfo && (
-            <p className="font-mono text-[11px] text-foreground break-all bg-background rounded p-2 border border-border">
-              {storageInfo.data_dir}
-            </p>
-          )}
-        </div>
-      </section>
-
-      {/* 5. Updates */}
-      <UpdatesSection />
-
-      {/* 6. About & Support Diagnostics */}
-      <section
-        aria-label="About and diagnostics"
-        className="rounded-xl border border-border bg-card p-5 space-y-3"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/app-logo.png"
-              alt="My Schedule App"
-              className="size-8 rounded-lg object-cover shrink-0"
-            />
-            <div>
-              <h2 className="text-base font-semibold">
-                About &amp; Support Diagnostics
-              </h2>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleLogoFileChange}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploadLogo.isPending}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <ImagePlus className="size-4" />
+                  {logo ? t("settings.changeLogo") : t("settings.uploadLogo")}
+                </Button>
+                {logo && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={removeLogo.isPending}
+                    onClick={handleRemoveLogo}
+                  >
+                    <Trash2 className="size-4" />
+                    {t("common.remove")}
+                  </Button>
+                )}
+              </div>
               <p className="text-xs text-muted-foreground">
-                {appInfo?.name ?? "My Schedule App"} v
-                {appInfo?.version ?? "0.1.0"}
+                {t("settings.logoHint")}
               </p>
             </div>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void handleCopyText(
-                buildSanitizedDiagnostics(),
-                "Support diagnostics"
-              )
-            }
-          >
-            <Copy className="size-3.5" />
-            Copy Sanitized Diagnostics
-          </Button>
-        </div>
 
-        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
-          <div className="flex justify-between border-b border-border py-1.5">
-            <dt className="text-muted-foreground">Application</dt>
-            <dd className="font-medium">
-              {appInfo?.name ?? "My Schedule App"} v{appInfo?.version ?? "0.1.0"}
-            </dd>
+          <form onSubmit={handleSubmit(onSubmitProfile)} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-business-name">
+                  {t("onboarding.businessName")} *
+                </Label>
+                <Input
+                  id="settings-business-name"
+                  {...register("name")}
+                  aria-invalid={Boolean(errors.name)}
+                />
+                {errors.name && (
+                  <p className="text-xs text-destructive">
+                    {errors.name.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-timezone">
+                  {t("settings.businessTimezone")} *
+                </Label>
+                <select
+                  id="settings-timezone"
+                  {...register("timezone")}
+                  className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {timezones.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {formatFriendlyTimezone(tz)}
+                    </option>
+                  ))}
+                </select>
+                {errors.timezone && (
+                  <p className="text-xs text-destructive">
+                    {errors.timezone.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-phone">{t("onboarding.phone")}</Label>
+                <Input id="settings-phone" {...register("phone")} />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-email">{t("onboarding.email")}</Label>
+                <Input id="settings-email" type="email" {...register("email")} />
+                {errors.email && (
+                  <p className="text-xs text-destructive">
+                    {errors.email.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-address">
+                  {t("onboarding.streetAddress")}
+                </Label>
+                <Input id="settings-address" {...register("address")} />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-city">{t("onboarding.city")}</Label>
+                <Input id="settings-city" {...register("city")} />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-region">
+                  {t("onboarding.region")}
+                </Label>
+                <Input id="settings-region" {...register("region")} />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-postal">
+                  {t("onboarding.postalCode")}
+                </Label>
+                <Input id="settings-postal" {...register("postal_code")} />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-country">
+                  {t("onboarding.country")}
+                </Label>
+                <Input id="settings-country" {...register("country")} />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="settings-website">
+                  {t("onboarding.website")}
+                </Label>
+                <Input id="settings-website" {...register("website")} />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <Button
+                type="submit"
+                disabled={!isDirty || updateProfile.isPending}
+              >
+                {updateProfile.isPending
+                  ? t("common.saving")
+                  : t("settings.saveBusinessDetails")}
+              </Button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* TAB 2: APPEARANCE */}
+      {activeTab === "appearance" && (
+        <section
+          aria-label="Appearance settings"
+          className="rounded-xl border border-border bg-card p-6 space-y-6"
+        >
+          {/* Language */}
+          <div className="space-y-2.5">
+            <div>
+              <Label>{t("settings.languageLabel")}</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {t("settings.languageHint")}
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label={t("settings.languageLabel")}
+              className="grid grid-cols-2 gap-2.5 max-w-sm"
+            >
+              {LANGUAGE_OPTIONS.map((opt) => {
+                const active = language === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setLanguage(opt.value);
+                      setSaveMessage(t("settings.languageChangedMsg"));
+                    }}
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3.5 py-2.5 text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:bg-accent"
+                    }`}
+                  >
+                    <Globe className="size-4" aria-hidden="true" />
+                    <span>{opt.nativeLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex justify-between border-b border-border py-1.5">
-            <dt className="text-muted-foreground">Database Integrity</dt>
-            <dd className="font-medium">
-              {dbHealth?.integrity_ok ? "Verified OK" : "Checking..."}
-            </dd>
+
+          <div className="space-y-2.5 border-t border-border pt-5">
+            <div>
+              <Label>{t("settings.themeLabel")}</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {t("settings.themeHint")}
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label="Theme mode"
+              className="grid grid-cols-3 gap-2.5 max-w-md"
+            >
+              {themeOptions.map((opt) => {
+                const Icon = opt.icon;
+                const active =
+                  (appSettings?.theme_mode ?? "system") === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      void handlePrefChange(
+                        { theme_mode: opt.value },
+                        t("settings.themeChangedMsg", { label: opt.label })
+                      )
+                    }
+                    className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:bg-accent"
+                    }`}
+                  >
+                    <Icon className="size-4" aria-hidden="true" />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex justify-between border-b border-border py-1.5">
-            <dt className="text-muted-foreground">SQLite Journal / FK</dt>
-            <dd className="font-mono">
-              {dbHealth
-                ? `${dbHealth.journal_mode.toUpperCase()} · FK ${dbHealth.foreign_keys_enabled ? "ON" : "OFF"}`
-                : "..."}
-            </dd>
+
+          <div className="space-y-2.5 border-t border-border pt-5">
+            <div>
+              <Label>{t("settings.accentLabel")}</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {t("settings.accentHint")}
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label="Accent color"
+              className="flex flex-wrap gap-2"
+            >
+              {accentOptions.map((opt) => {
+                const active =
+                  (appSettings?.accent_color ?? "slate") === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      void handlePrefChange(
+                        { accent_color: opt.value },
+                        t("settings.accentChangedMsg", { label: opt.label })
+                      )
+                    }
+                    className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      active
+                        ? "border-primary bg-accent text-accent-foreground ring-1 ring-primary"
+                        : "border-border bg-background text-foreground hover:bg-accent/50"
+                    }`}
+                  >
+                    <span
+                      className={`size-3 rounded-full ${opt.swatchClass}`}
+                      aria-hidden="true"
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex justify-between border-b border-border py-1.5">
-            <dt className="text-muted-foreground">Schema Version</dt>
-            <dd className="font-mono">
-              {dbHealth
-                ? `v${dbHealth.latest_migration_version ?? 0} (${dbHealth.applied_migrations} migrations)`
-                : "..."}
-            </dd>
+
+          <div className="space-y-2.5 border-t border-border pt-5">
+            <div>
+              <Label>{t("settings.clockFormatLabel")}</Label>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {t("settings.clockFormatHint")}
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label="Clock format"
+              className="grid grid-cols-2 gap-2.5 max-w-sm"
+            >
+              {timeFormatOptions.map((opt) => {
+                const active = timeFormat === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setTimeFormat(opt.value);
+                      setSaveMessage(
+                        t("settings.clockChangedMsg", { label: opt.label })
+                      );
+                    }}
+                    className={`flex items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:bg-accent"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="size-3.5" aria-hidden="true" />
+                      {opt.label}
+                    </span>
+                    <span
+                      className={`text-xs ${
+                        active
+                          ? "text-primary-foreground/80"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {opt.example}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </dl>
-      </section>
+        </section>
+      )}
+
+      {/* TAB 3: REMINDERS */}
+      {activeTab === "reminders" && (
+        <div className="space-y-6">
+          <section
+            aria-label={t("settings.startWithComputerTitle")}
+            className="rounded-xl border border-border bg-card p-6 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-semibold">
+                  {t("settings.startWithComputerTitle")}
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                  {t("settings.startWithComputerHint")}
+                </p>
+              </div>
+              <Switch
+                aria-label={t("settings.startWithComputerTitle")}
+                disabled={loadingAutostart || setAutostart.isPending}
+                checked={autostartEnabled}
+                onCheckedChange={(checked) =>
+                  void handleAutostartChange(checked)
+                }
+              />
+            </div>
+          </section>
+
+          <section
+            aria-label={t("settings.appointmentRemindersTitle")}
+            className="rounded-xl border border-border bg-card p-6 space-y-5"
+          >
+            <div>
+              <h2 className="text-base font-semibold">
+                {t("settings.appointmentRemindersTitle")}
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {t("settings.appointmentRemindersHint")}
+              </p>
+            </div>
+
+            <div className="divide-y divide-border">
+              <div className="flex items-center justify-between gap-4 py-3 first:pt-0">
+                <div>
+                  <p className="text-sm font-medium">
+                    {t("settings.turnOnReminders")}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("settings.turnOnRemindersHint")}
+                  </p>
+                </div>
+                <Switch
+                  aria-label={t("settings.turnOnReminders")}
+                  checked={appSettings?.reminders_enabled ?? true}
+                  onCheckedChange={(checked) =>
+                    void handlePrefChange({ reminders_enabled: checked })
+                  }
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-3">
+                <div>
+                  <p className="text-sm font-medium">
+                    {t("settings.oneDayBefore")}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("settings.oneDayBeforeHint")}
+                  </p>
+                </div>
+                <Switch
+                  aria-label={t("settings.oneDayBefore")}
+                  disabled={!(appSettings?.reminders_enabled ?? true)}
+                  checked={appSettings?.reminder_one_day_before ?? true}
+                  onCheckedChange={(checked) =>
+                    void handlePrefChange({ reminder_one_day_before: checked })
+                  }
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-3">
+                <div>
+                  <p className="text-sm font-medium">
+                    {t("settings.oneHourBefore")}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("settings.oneHourBeforeHint")}
+                  </p>
+                </div>
+                <Switch
+                  aria-label={t("settings.oneHourBefore")}
+                  disabled={!(appSettings?.reminders_enabled ?? true)}
+                  checked={appSettings?.reminder_one_hour_before ?? true}
+                  onCheckedChange={(checked) =>
+                    void handlePrefChange({ reminder_one_hour_before: checked })
+                  }
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-3">
+                <div>
+                  <p className="text-sm font-medium">
+                    {t("settings.morningSummary")}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("settings.morningSummaryHint")}
+                  </p>
+                </div>
+                <Switch
+                  aria-label={t("settings.morningSummary")}
+                  disabled={!(appSettings?.reminders_enabled ?? true)}
+                  checked={appSettings?.reminder_day_of_launch ?? true}
+                  onCheckedChange={(checked) =>
+                    void handlePrefChange({ reminder_day_of_launch: checked })
+                  }
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-3 last:pb-0">
+                <div>
+                  <p className="text-sm font-medium">
+                    {t("settings.desktopAlerts")}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t("settings.desktopAlertsHint")}
+                  </p>
+                </div>
+                <Switch
+                  aria-label={t("settings.desktopAlerts")}
+                  disabled={!(appSettings?.reminders_enabled ?? true)}
+                  checked={appSettings?.os_notifications_enabled ?? true}
+                  onCheckedChange={(checked) =>
+                    void handlePrefChange({ os_notifications_enabled: checked })
+                  }
+                />
+              </div>
+            </div>
+
+            <p className="text-xs text-muted-foreground rounded-lg border border-border bg-muted/35 p-3.5 leading-relaxed">
+              {t("settings.remindersClosedNote")}
+            </p>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 4: BACKUPS & DATA */}
+      {activeTab === "backups" && (
+        <div className="space-y-6">
+          <section
+            aria-label={t("settings.autoBackupsTitle")}
+            className="rounded-xl border border-border bg-card p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold">
+                  {t("settings.autoBackupsTitle")}
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {t("settings.autoBackupsHint")}
+                </p>
+              </div>
+              <Switch
+                aria-label={t("settings.autoBackupsTitle")}
+                checked={appSettings?.auto_backup_enabled ?? true}
+                onCheckedChange={(checked) =>
+                  void handlePrefChange({ auto_backup_enabled: checked })
+                }
+              />
+            </div>
+
+            <div className="flex flex-wrap items-end gap-2 pt-2 border-t border-border">
+              <div className="space-y-1">
+                <Label htmlFor="auto-backup-retention">
+                  {t("settings.retentionLabel")}
+                </Label>
+                <Input
+                  id="auto-backup-retention"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={retentionInput}
+                  onChange={(e) => setRetentionDraft(e.target.value)}
+                  className="w-36"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={updateSettings.isPending}
+                onClick={handleSaveRetention}
+              >
+                {t("common.save")}
+              </Button>
+            </div>
+          </section>
+
+          <BackupsExportsPanel />
+        </div>
+      )}
+
+      {/* TAB 5: ADVANCED */}
+      {activeTab === "advanced" && (
+        <div className="space-y-6">
+          <UpdatesSection />
+
+          {/* Data Storage Location */}
+          <section
+            aria-label={t("settings.dataFolderTitle")}
+            className="rounded-xl border border-border bg-card p-5 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <HardDrive
+                  className="size-4 text-primary"
+                  aria-hidden="true"
+                />
+                <h2 className="text-base font-semibold">
+                  {t("settings.dataFolderTitle")}
+                </h2>
+              </div>
+
+              {storageInfo && (
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRevealStoragePath((v) => !v)}
+                  >
+                    {revealStoragePath ? (
+                      <>
+                        <EyeOff className="size-3.5" />
+                        {t("settings.hidePath")}
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="size-3.5" />
+                        {t("settings.revealPath")}
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      void handleCopyText(
+                        storageInfo.data_dir,
+                        t("settings.dataFolderTitle")
+                      )
+                    }
+                  >
+                    <Copy className="size-3.5" />
+                    {t("common.copy")}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              {t("settings.storageModeLabel")}{" "}
+              <span className="font-medium text-foreground">
+                {storageInfo?.mode === "portable"
+                  ? t("settings.storagePortable")
+                  : storageInfo?.mode === "fallback"
+                    ? t("settings.storageFallback")
+                    : t("settings.checking")}
+              </span>
+            </p>
+
+            {storageInfo?.fallback_reason && (
+              <p className="text-xs text-muted-foreground">
+                {storageInfo.fallback_reason}
+              </p>
+            )}
+
+            {revealStoragePath && storageInfo && (
+              <p className="font-mono text-xs text-foreground break-all bg-muted/40 rounded-lg p-2.5 border border-border">
+                {storageInfo.data_dir}
+              </p>
+            )}
+          </section>
+
+          {/* About & Support Info */}
+          <section
+            aria-label={t("settings.aboutTitle")}
+            className="rounded-xl border border-border bg-card p-5 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/app-logo.png"
+                  alt="My Schedule App"
+                  className="size-8 rounded-lg object-cover shrink-0"
+                />
+                <div>
+                  <h2 className="text-base font-semibold">
+                    {t("settings.aboutTitle")}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    {t("settings.aboutSubtitle", {
+                      version: appInfo?.version ?? "0.1.0",
+                    })}
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void handleCopyText(
+                    buildSanitizedDiagnostics(),
+                    t("settings.copySupportInfo")
+                  )
+                }
+              >
+                <Copy className="size-3.5" />
+                {t("settings.copySupportInfo")}
+              </Button>
+            </div>
+
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
+              <div className="flex justify-between border-b border-border py-1.5">
+                <dt className="text-muted-foreground">
+                  {t("settings.dbHealthLabel")}
+                </dt>
+                <dd className="font-medium">
+                  {dbHealth?.integrity_ok
+                    ? t("settings.dbHealthy")
+                    : t("settings.checking")}
+                </dd>
+              </div>
+              <div className="flex justify-between border-b border-border py-1.5">
+                <dt className="text-muted-foreground">
+                  {t("settings.timezoneLabel")}
+                </dt>
+                <dd className="font-medium">
+                  {business?.timezone
+                    ? formatFriendlyTimezone(business.timezone)
+                    : "..."}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+      )}
 
       {/* Timezone Change Confirmation Dialog */}
       {pendingTimezoneSubmit && (
@@ -881,29 +1183,21 @@ export function SettingsPage() {
           aria-labelledby="tz-confirm-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-lg space-y-4">
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="size-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="space-y-1.5">
                 <h2 id="tz-confirm-title" className="text-base font-semibold">
-                  Confirm Business Timezone Change
+                  {t("settings.tzConfirmTitle")}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  Change business timezone from{" "}
-                  <strong className="text-foreground">
-                    {business?.timezone}
-                  </strong>{" "}
-                  to{" "}
-                  <strong className="text-foreground">
-                    {pendingTimezoneSubmit.timezone}
-                  </strong>
-                  ?
+                  {t("settings.tzConfirmBody", {
+                    from: formatFriendlyTimezone(business?.timezone ?? ""),
+                    to: formatFriendlyTimezone(pendingTimezoneSubmit.timezone),
+                  })}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Existing appointments remain stored at their exact UTC
-                  instants and will not be rewritten. Calendar views, reports,
-                  and pending reminders will be re-interpreted in the new
-                  timezone.
+                  {t("settings.tzConfirmHint")}
                 </p>
               </div>
             </div>
@@ -914,7 +1208,7 @@ export function SettingsPage() {
                 variant="outline"
                 onClick={() => setPendingTimezoneSubmit(null)}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 type="button"
@@ -925,7 +1219,7 @@ export function SettingsPage() {
                   await commitProfileUpdate(vals);
                 }}
               >
-                Confirm Timezone Change
+                {t("settings.tzConfirmButton")}
               </Button>
             </div>
           </div>

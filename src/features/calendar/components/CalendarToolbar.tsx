@@ -5,22 +5,9 @@ import {
   Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useTranslation } from "@/i18n";
 import type { AppointmentStatus } from "@/services/appointments";
 import type { CalendarView } from "@/services/calendar";
-
-const VIEW_OPTIONS: { value: CalendarView; label: string }[] = [
-  { value: "day", label: "Day" },
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
-  { value: "agenda", label: "Agenda" },
-];
-
-const STATUS_OPTIONS: { value: AppointmentStatus | "all"; label: string }[] = [
-  { value: "all", label: "All statuses" },
-  { value: "scheduled", label: "Scheduled" },
-  { value: "completed", label: "Completed" },
-  { value: "cancelled", label: "Cancelled" },
-];
 
 interface CalendarToolbarProps {
   view: CalendarView;
@@ -41,7 +28,6 @@ export function CalendarToolbar({
   view,
   anchorDate,
   rangeHeading,
-  timezone,
   statusFilter,
   onViewChange,
   onPrevious,
@@ -51,19 +37,38 @@ export function CalendarToolbar({
   onStatusFilterChange,
   onNewAppointment,
 }: CalendarToolbarProps) {
+  const { t } = useTranslation();
+
+  const viewOptions: { value: CalendarView; label: string }[] = [
+    { value: "day", label: t("calendar.viewDay") },
+    { value: "week", label: t("calendar.viewWeek") },
+    { value: "month", label: t("calendar.viewMonth") },
+    { value: "agenda", label: t("calendar.viewAgenda") },
+  ];
+
+  const statusOptions: { value: AppointmentStatus | "all"; label: string }[] = [
+    { value: "all", label: t("calendar.allStatuses") },
+    { value: "scheduled", label: t("common.scheduled") },
+    { value: "missed", label: t("common.needsReview") },
+    { value: "completed", label: t("common.completed") },
+    { value: "cancelled", label: t("common.cancelled") },
+  ];
+
   return (
     <div className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t("calendar.title")}
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Day, week, month, and agenda views in business timezone ({timezone}).
+            {t("calendar.subtitle")}
           </p>
         </div>
 
         <Button onClick={onNewAppointment}>
           <Plus className="size-4" />
-          New Appointment
+          {t("common.newAppointment")}
         </Button>
       </div>
 
@@ -76,7 +81,7 @@ export function CalendarToolbar({
               size="icon"
               className="size-8"
               onClick={onPrevious}
-              aria-label="Previous period"
+              aria-label={t("calendar.previousPeriod")}
             >
               <ChevronLeft className="size-4" />
             </Button>
@@ -87,7 +92,7 @@ export function CalendarToolbar({
               className="h-8 px-2.5 text-xs font-medium"
               onClick={onToday}
             >
-              Today
+              {t("common.today")}
             </Button>
             <Button
               type="button"
@@ -95,7 +100,7 @@ export function CalendarToolbar({
               size="icon"
               className="size-8"
               onClick={onNext}
-              aria-label="Next period"
+              aria-label={t("calendar.nextPeriod")}
             >
               <ChevronRight className="size-4" />
             </Button>
@@ -117,7 +122,7 @@ export function CalendarToolbar({
             />
             <input
               type="date"
-              aria-label="Select date"
+              aria-label={t("calendar.selectDate")}
               value={anchorDate}
               onChange={(e) => {
                 if (e.target.value) {
@@ -129,14 +134,14 @@ export function CalendarToolbar({
           </label>
 
           <select
-            aria-label="Filter by status"
+            aria-label={t("calendar.filterByStatus")}
             value={statusFilter}
             onChange={(e) =>
               onStatusFilterChange(e.target.value as AppointmentStatus | "all")
             }
             className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {STATUS_OPTIONS.map((opt) => (
+            {statusOptions.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
@@ -148,7 +153,7 @@ export function CalendarToolbar({
             aria-label="Calendar view"
             className="inline-flex items-center rounded-md border border-border bg-background p-0.5"
           >
-            {VIEW_OPTIONS.map((opt) => {
+            {viewOptions.map((opt) => {
               const active = view === opt.value;
               return (
                 <button

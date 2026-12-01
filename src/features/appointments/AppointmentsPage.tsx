@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Archive,
@@ -18,12 +18,18 @@ import { Input } from "@/components/ui/input";
 import { useClientsList } from "@/features/clients/hooks/useClients";
 import { useOnboardingStatus } from "@/features/onboarding/hooks/useBusinessProfile";
 import { useServicesList } from "@/features/services/hooks/useServices";
+import { useTranslation } from "@/i18n";
+import {
+  formatFriendlyDateTime,
+  formatFriendlyTimeRange,
+} from "@/lib/dateTimeFormat";
 import type {
   AppointmentDetail,
   AppointmentStatus,
   SessionPlanSummary,
 } from "@/services/appointments";
 import { extractErrorMessage } from "@/services/business";
+import { useThemeStore } from "@/stores/theme.store";
 import { AppointmentFormDialog } from "./components/AppointmentFormDialog";
 import { SessionPlanFormDialog } from "./components/SessionPlanFormDialog";
 import {
@@ -36,20 +42,39 @@ import {
   useSessionPlansList,
 } from "./hooks/useAppointments";
 
-const STATUS_TABS: { value: AppointmentStatus | "all"; label: string }[] = [
-  { value: "scheduled", label: "Scheduled" },
-  { value: "missed", label: "Missed" },
-  { value: "completed", label: "Completed" },
-  { value: "cancelled", label: "Cancelled" },
-  { value: "all", label: "All" },
+const VALID_STATUSES: (AppointmentStatus | "all")[] = [
+  "scheduled",
+  "missed",
+  "completed",
+  "cancelled",
+  "all",
 ];
 
 export function AppointmentsPage() {
+  const { t, language } = useTranslation();
+  const [searchParams] = useSearchParams();
+  const use24Hour = useThemeStore((s) => s.timeFormat === "24h");
+
+  const statusTabs: { value: AppointmentStatus | "all"; label: string }[] = [
+    { value: "scheduled", label: t("common.scheduled") },
+    { value: "missed", label: t("common.needsReview") },
+    { value: "completed", label: t("common.completed") },
+    { value: "cancelled", label: t("common.cancelled") },
+    { value: "all", label: t("common.all") },
+  ];
+  const initialTab =
+    searchParams.get("tab") === "plans" ? "plans" : "appointments";
+  const paramStatus = searchParams.get("status") as AppointmentStatus | "all" | null;
+  const initialStatus =
+    paramStatus && VALID_STATUSES.includes(paramStatus)
+      ? paramStatus
+      : "scheduled";
+
   const [activeTab, setActiveTab] = useState<"appointments" | "plans">(
-    "appointments"
+    initialTab
   );
   const [statusFilter, setStatusFilter] = useState<AppointmentStatus | "all">(
-    "scheduled"
+    initialStatus
   );
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -149,18 +174,17 @@ export function AppointmentsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">
-              Appointments &amp; Plans
+              {t("appointments.title")}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Schedule individual sessions, link optional multi-session plans,
-              and track appointment outcomes ({businessTimezone}).
+              {t("appointments.subtitle")}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={() => setCreatePlanOpen(true)}>
               <FolderKanban className="size-4" />
-              New Session Plan
+              {t("appointments.newSessionPlan")}
             </Button>
             <Button
               onClick={() => {
@@ -169,7 +193,7 @@ export function AppointmentsPage() {
               }}
             >
               <Plus className="size-4" />
-              New Appointment
+              {t("common.newAppointment")}
             </Button>
           </div>
         </div>
@@ -187,7 +211,7 @@ export function AppointmentsPage() {
           }`}
         >
           <CalendarClock className="size-4" />
-          <span>Appointments</span>
+          <span>{t("appointments.tabAppointments")}</span>
         </button>
         <button
           type="button"
@@ -199,7 +223,7 @@ export function AppointmentsPage() {
           }`}
         >
           <FolderKanban className="size-4" />
-          <span>Session Plans ({plans.length})</span>
+          <span>{t("appointments.tabPlans", { count: plans.length })}</span>
         </button>
       </div>
 
@@ -220,7 +244,7 @@ export function AppointmentsPage() {
               aria-label="Appointment status filter"
               className="inline-flex flex-wrap items-center rounded-lg border border-border bg-card p-1 self-start"
             >
-              {STATUS_TABS.map((tab) => {
+              {statusTabs.map((tab) => {
                 const selected = statusFilter === tab.value;
                 return (
                   <button
@@ -246,7 +270,7 @@ export function AppointmentsPage() {
               <Input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search client, service, or notes..."
+                placeholder={t("appointments.searchPlaceholder")}
                 aria-label="Search appointments"
                 className="pl-8"
               />
@@ -255,23 +279,27 @@ export function AppointmentsPage() {
 
           {loadingAppts ? (
             <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-              Loading appointments...
+              {t("appointments.loadingAppointments")}
             </div>
           ) : appointments.length === 0 ? (
             <div className="rounded-xl border border-border bg-card p-10 text-center space-y-3">
               <div className="mx-auto size-10 rounded-full bg-secondary flex items-center justify-center text-muted-foreground">
                 <CalendarClock className="size-5" />
               </div>
-              <h2 className="text-base font-medium">No appointments found</h2>
+              <h2 className="text-base font-medium">
+                {t("appointments.noAppointmentsFound")}
+              </h2>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
                 {debouncedSearch
-                  ? `No appointments matched "${debouncedSearch}".`
-                  : "Schedule a new appointment to get started."}
+                  ? t("appointments.noMatchingAppointments", {
+                      query: debouncedSearch,
+                    })
+                  : t("appointments.scheduleToStart")}
               </p>
               {!debouncedSearch && (
                 <Button size="sm" onClick={() => setCreateApptOpen(true)}>
                   <Plus className="size-4" />
-                  Schedule Appointment
+                  {t("common.scheduleAppointment")}
                 </Button>
               )}
             </div>
@@ -292,7 +320,7 @@ export function AppointmentsPage() {
                           {appt.client_name}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                             appt.status === "missed"
                               ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                               : "bg-secondary text-secondary-foreground"
@@ -307,7 +335,13 @@ export function AppointmentsPage() {
                           ) : (
                             <Clock className="size-3" />
                           )}
-                          {appt.status}
+                          {appt.status === "completed"
+                            ? t("common.completed")
+                            : appt.status === "cancelled"
+                              ? t("common.cancelled")
+                              : appt.status === "missed"
+                                ? t("common.needsReview")
+                                : t("common.scheduled")}
                         </span>
                         {appt.session_plan_title && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-secondary/70 px-2 py-0.5 text-[11px] text-muted-foreground">
@@ -317,8 +351,12 @@ export function AppointmentsPage() {
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {appt.start_local.replace("T", " ")} –{" "}
-                        {appt.end_local.slice(11)} ({appt.timezone}) ·{" "}
+                        {formatFriendlyTimeRange(
+                          appt.start_local,
+                          appt.end_local,
+                          { use24Hour, language }
+                        )}{" "}
+                        ·{" "}
                         {appt.services
                           .map((s) => s.service_name_snapshot)
                           .join(", ")}
@@ -330,7 +368,7 @@ export function AppointmentsPage() {
                         to={`/appointments/${appt.id}`}
                         className="text-xs font-medium text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-accent/60 transition-colors"
                       >
-                        Open →
+                        {t("appointments.openArrow")}
                       </Link>
                       <Button
                         type="button"
@@ -356,22 +394,22 @@ export function AppointmentsPage() {
         <div className="space-y-4">
           {loadingPlans ? (
             <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-              Loading session plans...
+              {t("appointments.loadingPlans")}
             </div>
           ) : plans.length === 0 ? (
             <div className="rounded-xl border border-border bg-card p-10 text-center space-y-3">
               <div className="mx-auto size-10 rounded-full bg-secondary flex items-center justify-center text-muted-foreground">
                 <FolderKanban className="size-5" />
               </div>
-              <h2 className="text-base font-medium">No session plans yet</h2>
+              <h2 className="text-base font-medium">
+                {t("appointments.noPlansYet")}
+              </h2>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                Session plans are optional groupings for a client&apos;s
-                multi-session series. Independent appointments work without a
-                plan.
+                {t("appointments.noPlansHint")}
               </p>
               <Button size="sm" onClick={() => setCreatePlanOpen(true)}>
                 <Plus className="size-4" />
-                Create Session Plan
+                {t("appointments.createSessionPlan")}
               </Button>
             </div>
           ) : (
@@ -388,20 +426,28 @@ export function AppointmentsPage() {
                           {plan.title}
                         </span>
                         <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium capitalize text-secondary-foreground">
-                          {plan.status}
+                          {plan.status === "archived"
+                            ? t("common.archived")
+                            : plan.status === "completed"
+                              ? t("common.completed")
+                              : t("common.active")}
                         </span>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Client:{" "}
+                        {t("common.client")}:{" "}
                         <Link
                           to={`/clients/${plan.client_id}`}
                           className="underline hover:text-foreground"
                         >
                           {plan.client_name}
                         </Link>{" "}
-                        · Planned: {plan.planned_sessions} · Linked:{" "}
-                        {plan.linked_total} ({plan.linked_completed} completed,{" "}
-                        {plan.linked_scheduled} scheduled)
+                        ·{" "}
+                        {t("appointments.planStats", {
+                          planned: plan.planned_sessions,
+                          linked: plan.linked_total,
+                          completed: plan.linked_completed,
+                          scheduled: plan.linked_scheduled,
+                        })}
                       </p>
                       {plan.description && (
                         <p className="text-xs text-muted-foreground">
@@ -425,7 +471,7 @@ export function AppointmentsPage() {
                             }}
                           >
                             <Plus className="size-3.5" />
-                            Add Session
+                            {t("appointments.addSession")}
                           </Button>
                           <Button
                             variant="ghost"
@@ -434,7 +480,7 @@ export function AppointmentsPage() {
                             onClick={() => handleArchivePlan(plan.id)}
                           >
                             <Archive className="size-3.5" />
-                            Archive
+                            {t("common.archive")}
                           </Button>
                         </>
                       )}
@@ -450,7 +496,7 @@ export function AppointmentsPage() {
                         }}
                       >
                         <Trash2 className="size-3.5" />
-                        Delete
+                        {t("common.delete")}
                       </Button>
                     </div>
                   </li>
@@ -505,27 +551,21 @@ export function AppointmentsPage() {
         >
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg space-y-4">
             <h2 id="delete-list-appt-title" className="text-lg font-semibold">
-              Delete appointment for {confirmDeleteAppt.client_name}?
+              {t("appointments.deleteApptTitle", {
+                name: confirmDeleteAppt.client_name,
+              })}
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              {confirmDeleteAppt.session_plan_title ? (
-                <>
-                  This appointment is linked to session plan{" "}
-                  <span className="font-medium text-foreground">
-                    &ldquo;{confirmDeleteAppt.session_plan_title}&rdquo;
-                  </span>
-                  . Deleting it will permanently remove this appointment and
-                  update the session plan to remove this session.
-                </>
-              ) : (
-                <>
-                  Scheduled for{" "}
-                  <span className="font-medium text-foreground">
-                    {confirmDeleteAppt.start_local.replace("T", " ")}
-                  </span>
-                  . This action cannot be undone.
-                </>
-              )}
+              {confirmDeleteAppt.session_plan_title
+                ? t("appointments.deleteApptPlanWarning", {
+                    plan: confirmDeleteAppt.session_plan_title,
+                  })
+                : t("appointments.deleteApptConfirmBody", {
+                    date: formatFriendlyDateTime(
+                      confirmDeleteAppt.start_local,
+                      { use24Hour, language }
+                    ),
+                  })}
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <Button
@@ -533,7 +573,7 @@ export function AppointmentsPage() {
                 onClick={() => setConfirmDeleteAppt(null)}
                 disabled={deleteAppointment.isPending}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 variant="destructive"
@@ -541,8 +581,8 @@ export function AppointmentsPage() {
                 disabled={deleteAppointment.isPending}
               >
                 {deleteAppointment.isPending
-                  ? "Deleting..."
-                  : "Delete Appointment"}
+                  ? t("common.deleting")
+                  : t("appointments.deleteApptButton")}
               </Button>
             </div>
           </div>
@@ -558,24 +598,22 @@ export function AppointmentsPage() {
         >
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg space-y-4">
             <h2 id="delete-plan-title" className="text-lg font-semibold">
-              Delete session plan &ldquo;{confirmDeletePlan.title}&rdquo;?
+              {t("appointments.deletePlanTitle", {
+                title: confirmDeletePlan.title,
+              })}
             </h2>
 
             {confirmDeletePlan.linked_total > 0 ? (
               <div className="space-y-3 text-sm">
                 <p className="text-muted-foreground leading-relaxed">
-                  This session plan for{" "}
-                  <span className="font-medium text-foreground">
-                    {confirmDeletePlan.client_name}
-                  </span>{" "}
-                  has{" "}
-                  <span className="font-medium text-foreground">
-                    {confirmDeletePlan.linked_total}{" "}
-                    {confirmDeletePlan.linked_total === 1
-                      ? "linked appointment"
-                      : "linked appointments"}
-                  </span>
-                  . Choose how to handle them:
+                  {t("appointments.deletePlanLinkedIntro", {
+                    client: confirmDeletePlan.client_name,
+                    count: confirmDeletePlan.linked_total,
+                    word:
+                      confirmDeletePlan.linked_total === 1
+                        ? t("appointments.linkedApptSingular")
+                        : t("appointments.linkedApptPlural"),
+                  })}
                 </p>
 
                 <div className="space-y-2">
@@ -589,12 +627,12 @@ export function AppointmentsPage() {
                     />
                     <span className="text-xs leading-relaxed">
                       <span className="block font-medium text-foreground">
-                        Delete plan only (keep appointments)
+                        {t("appointments.deletePlanOnlyTitle")}
                       </span>
                       <span className="text-muted-foreground">
-                        Removes the session plan and keeps all{" "}
-                        {confirmDeletePlan.linked_total} appointments as
-                        independent sessions.
+                        {t("appointments.deletePlanOnlyHint", {
+                          count: confirmDeletePlan.linked_total,
+                        })}
                       </span>
                     </span>
                   </label>
@@ -609,15 +647,16 @@ export function AppointmentsPage() {
                     />
                     <span className="text-xs leading-relaxed">
                       <span className="block font-medium text-destructive">
-                        Delete plan and all {confirmDeletePlan.linked_total}{" "}
-                        linked{" "}
-                        {confirmDeletePlan.linked_total === 1
-                          ? "appointment"
-                          : "appointments"}
+                        {t("appointments.deletePlanAndApptsTitle", {
+                          count: confirmDeletePlan.linked_total,
+                          word:
+                            confirmDeletePlan.linked_total === 1
+                              ? t("dashboard.appointmentSingular")
+                              : t("dashboard.appointmentPlural"),
+                        })}
                       </span>
                       <span className="text-muted-foreground">
-                        Permanently removes the session plan, its appointments,
-                        and their reminders.
+                        {t("appointments.deletePlanAndApptsHint")}
                       </span>
                     </span>
                   </label>
@@ -625,8 +664,7 @@ export function AppointmentsPage() {
               </div>
             ) : (
               <p className="text-sm text-muted-foreground leading-relaxed">
-                This session plan has no linked appointments. Deleting it cannot
-                be undone.
+                {t("appointments.deletePlanNoLinked")}
               </p>
             )}
 
@@ -639,7 +677,7 @@ export function AppointmentsPage() {
                 }}
                 disabled={deleteSessionPlan.isPending}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 variant="destructive"
@@ -647,10 +685,10 @@ export function AppointmentsPage() {
                 disabled={deleteSessionPlan.isPending}
               >
                 {deleteSessionPlan.isPending
-                  ? "Deleting..."
+                  ? t("common.deleting")
                   : confirmDeletePlan.linked_total > 0 && deletePlanLinkedAppts
-                    ? "Delete Plan & Appointments"
-                    : "Delete Session Plan"}
+                    ? t("appointments.deletePlanAndApptsButton")
+                    : t("appointments.deletePlanButton")}
               </Button>
             </div>
           </div>

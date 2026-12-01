@@ -81,15 +81,15 @@ describe("AppShell", () => {
     expect(calendarLink.className).toContain("bg-primary");
     expect(calendarLink.className).toContain("text-primary-foreground");
 
-    const dashboardLink = screen.getByRole("link", { name: "Dashboard" });
+    const dashboardLink = screen.getByRole("link", { name: "Home" });
     expect(dashboardLink.className).not.toContain("bg-primary");
   });
 
-  it("exits the application when clicking the sidebar Exit button", async () => {
+  it("exits the application when clicking the sidebar Quit App button", async () => {
     const user = userEvent.setup();
     renderShell("/");
 
-    await user.click(screen.getByRole("button", { name: "Exit" }));
+    await user.click(screen.getByRole("button", { name: "Quit App" }));
     expect(mockExitApp).toHaveBeenCalledTimes(1);
   });
 });

@@ -52,21 +52,15 @@ describe("AppointmentFormDialog", () => {
     await user.click(screen.getByLabelText(/Consultation/i));
     await user.click(screen.getByLabelText(/Follow-Up/i));
 
-    // Switch to inline client mode without losing selected services
-    await user.click(
-      screen.getByRole("button", { name: /Create New Client Inline/i })
-    );
+    // Switch to new client mode without losing selected services
+    await user.click(screen.getByRole("button", { name: /New Client/i }));
     await user.type(screen.getByLabelText(/Full Name/i), "Lucia Gomez");
     await user.type(screen.getByLabelText(/Notes/i), "First visit");
 
-    // Set explicit start hour and minute using the cross-platform time selectors
+    // Set explicit start time using the friendly 15-minute time selector
     await user.selectOptions(
-      screen.getByLabelText(/Start \(Europe\/Madrid\) Hour/i),
-      "14"
-    );
-    await user.selectOptions(
-      screen.getByLabelText(/Start \(Europe\/Madrid\) Minute/i),
-      "30"
+      screen.getByLabelText(/Date & Start Time Time/i),
+      "14:30"
     );
 
     await user.click(

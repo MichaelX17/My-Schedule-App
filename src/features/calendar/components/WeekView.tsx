@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useTranslation } from "@/i18n";
 import type { AppointmentDetail } from "@/services/appointments";
 import {
   enumerateDates,
@@ -22,6 +23,7 @@ export function WeekView({
   appointments,
   onSelectDay,
 }: WeekViewProps) {
+  const { t, language } = useTranslation();
   const days = useMemo(
     () => enumerateDates(rangeStartYmd, rangeEndYmd),
     [rangeStartYmd, rangeEndYmd]
@@ -34,7 +36,7 @@ export function WeekView({
     >
       <div className="grid grid-cols-1 md:grid-cols-7 md:min-w-[960px] divide-y md:divide-y-0 md:divide-x divide-border">
         {days.map((dayYmd) => {
-          const header = formatDayHeader(dayYmd);
+          const header = formatDayHeader(dayYmd, language);
           const isToday = dayYmd === todayYmd;
           const dayAppts = getAppointmentsForDay(appointments, dayYmd);
 
@@ -59,7 +61,7 @@ export function WeekView({
                     </span>
                     {isToday && (
                       <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-                        Today
+                        {t("common.today")}
                       </span>
                     )}
                   </div>
@@ -90,7 +92,7 @@ export function WeekView({
               <div className="flex-1 p-2 space-y-2">
                 {dayAppts.length === 0 ? (
                   <p className="py-4 text-center text-xs text-muted-foreground/60">
-                    No sessions
+                    {t("calendar.noSessions")}
                   </p>
                 ) : (
                   dayAppts.map((appt) => (

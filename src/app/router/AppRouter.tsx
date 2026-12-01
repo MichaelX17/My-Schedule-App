@@ -13,10 +13,12 @@ import { RemindersPage } from "@/features/reminders/RemindersPage";
 import { ReportsPage } from "@/features/reports/ReportsPage";
 import { ServicesPage } from "@/features/services/ServicesPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
+import { useTranslation } from "@/i18n";
 import { extractErrorMessage } from "@/services/business";
 import { isTauriRuntime } from "@/services/tauri";
 
 export function AppRouter() {
+  const { t } = useTranslation();
   const inTauri = isTauriRuntime();
   const { data: status, isLoading, isError, error } = useOnboardingStatus();
 
@@ -24,10 +26,11 @@ export function AppRouter() {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
         <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-sm space-y-2">
-          <h1 className="text-lg font-semibold">Desktop Backend Required</h1>
+          <h1 className="text-lg font-semibold">
+            {t("common.desktopRequiredTitle")}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            My Schedule App stores business data in a local SQLite database
-            managed by the Tauri desktop backend. Launch the app via{" "}
+            {t("common.desktopRequiredBody")}{" "}
             <code className="font-mono text-xs">npm run tauri dev</code>.
           </p>
         </div>
@@ -39,7 +42,7 @@ export function AppRouter() {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-6">
         <p className="text-sm text-muted-foreground">
-          Loading local workspace...
+          {t("common.loadingWorkspace")}
         </p>
       </div>
     );
@@ -53,7 +56,7 @@ export function AppRouter() {
           className="w-full max-w-md rounded-xl border border-destructive/40 bg-card p-6 space-y-2"
         >
           <h1 className="text-lg font-semibold text-destructive">
-            Unable to Load Business Profile
+            {t("common.unableToLoadProfile")}
           </h1>
           <p className="text-sm text-muted-foreground">
             {extractErrorMessage(error)}

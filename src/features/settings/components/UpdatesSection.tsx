@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useTranslation } from "@/i18n";
 import { extractErrorMessage } from "@/services/business";
 import { isTauriRuntime } from "@/services/tauri";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@/services/updater";
 
 export function UpdatesSection() {
+  const { t } = useTranslation();
   const [checkResult, setCheckResult] = useState<UpdateCheckResult | null>(
     null
   );
@@ -63,7 +65,7 @@ export function UpdatesSection() {
 
   return (
     <section
-      aria-label="Application updates"
+      aria-label="App updates"
       className="rounded-xl border border-border bg-card p-5 space-y-4"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -71,17 +73,13 @@ export function UpdatesSection() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
             <h2 className="text-base font-semibold">
-              GitHub Releases &amp; Updates
+              {t("settings.updatesTitle")}
             </h2>
           </div>
           <p className="text-xs text-muted-foreground">
-            Current version{" "}
-            <span className="font-mono text-foreground">
+            {t("settings.installedVersion")}{" "}
+            <span className="font-medium text-foreground">
               v{info?.current_version ?? "0.1.0"}
-            </span>{" "}
-            ({info?.platform_key ?? "..."}) · Source:{" "}
-            <span className="font-mono">
-              {info?.github_repo ?? "MichaelX17/My-Schedule-App"}
             </span>
           </p>
         </div>
@@ -96,15 +94,14 @@ export function UpdatesSection() {
           <RefreshCw
             className={`size-4 ${checkMutation.isPending ? "animate-spin" : ""}`}
           />
-          {checkMutation.isPending ? "Checking..." : "Check for Updates"}
+          {checkMutation.isPending
+            ? t("settings.checking")
+            : t("settings.checkForUpdates")}
         </Button>
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Updates are verified using Ed25519 manifest signatures and SHA-256
-        artifact digests. Before staging an update, My Schedule App
-        automatically creates a verified SQLite safety backup. Updates are never
-        installed without your explicit confirmation.
+        {t("settings.updatesSafetyNote")}
       </p>
 
       {checkResult && (
@@ -137,8 +134,10 @@ export function UpdatesSection() {
               >
                 <Download className="size-4" />
                 {stageMutation.isPending
-                  ? "Backing Up & Staging..."
-                  : `Back Up & Stage v${checkResult.latest_version}`}
+                  ? t("settings.downloadingUpdate")
+                  : t("settings.downloadUpdate", {
+                      version: checkResult.latest_version ?? "",
+                    })}
               </Button>
             </div>
           )}
@@ -158,16 +157,18 @@ export function UpdatesSection() {
       {stagedResult && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3.5 text-xs space-y-1"
+          className="flex items-start gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/8 p-3.5 text-xs space-y-1"
         >
           <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p className="font-medium text-foreground">
-              v{stagedResult.version} verified and staged
+              {t("settings.updateReadyTitle", {
+                version: stagedResult.version,
+              })}
             </p>
             <p className="text-muted-foreground">{stagedResult.message}</p>
             <p className="text-muted-foreground break-all">
-              Safety backup:{" "}
+              {t("settings.safetyBackupSaved")}{" "}
               <code className="font-mono text-foreground">
                 {stagedResult.safety_backup.filename}
               </code>
@@ -185,8 +186,10 @@ export function UpdatesSection() {
                   className={`size-3.5 ${applyMutation.isPending ? "animate-spin" : ""}`}
                 />
                 {applyMutation.isPending
-                  ? "Applying Update..."
-                  : `Install v${stagedResult.version} & Restart`}
+                  ? t("settings.installingUpdate")
+                  : t("settings.installAndRestart", {
+                      version: stagedResult.version,
+                    })}
               </Button>
             </div>
           </div>

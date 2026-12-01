@@ -128,14 +128,14 @@ describe("RemindersPage", () => {
 
     // Closed-app limitation disclosure is visible
     expect(
-      await screen.findByText(/When the application is completely closed/i)
+      await screen.findByText(/If you completely quit the app/i)
     ).toBeInTheDocument();
 
     // Active notification with OS delivery fallback badge
     expect(
       await screen.findByText("Appointment in 1 Hour")
     ).toBeInTheDocument();
-    expect(screen.getByText(/In-app only \(OS failed\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Shown in app only/i)).toBeInTheDocument();
     expect(await screen.findByText("Marcus Holloway")).toBeInTheDocument();
 
     // Mark notification as read

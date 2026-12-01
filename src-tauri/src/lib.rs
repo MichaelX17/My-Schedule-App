@@ -21,7 +21,20 @@ use tauri::async_runtime::JoinHandle;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri_plugin_autostart::MacosLauncher;
 use tracing_subscriber::EnvFilter;
+
+/// CLI flag passed by the OS autostart entry so the app launches quietly in the system tray.
+pub const AUTOSTART_ARG: &str = "--autostart";
+
+/// Returns true when the process arguments include the autostart flag.
+pub fn is_autostart_launch<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter().any(|arg| arg.as_ref() == AUTOSTART_ARG)
+}
 
 /// Application-level runtime configuration.
 #[derive(Debug, Default, Clone)]
@@ -121,6 +134,10 @@ pub fn run() {
             tracing::info!("Secondary launch detected; focusing existing main window");
             show_main_window(app);
         }))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![AUTOSTART_ARG]),
+        ))
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let fallback_dir = app.path().app_data_dir().ok();
@@ -201,7 +218,7 @@ pub fn run() {
                         }
                     }
 
-                    let mut ticker = tokio::time::interval(Duration::from_secs(30));
+                    let mut ticker = tokio::time::interval(Duration::from_secs(10));
                     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                     // First tick completes immediately; consume it since startup catch-up just ran.
                     ticker.tick().await;
@@ -252,8 +269,19 @@ pub fn run() {
                 }
             }
 
-            if let Err(err) = setup_system_tray(app) {
-                tracing::warn!(error = %err, "System tray initialization failed; continuing without tray icon");
+            let tray_ready = match setup_system_tray(app) {
+                Ok(()) => true,
+                Err(err) => {
+                    tracing::warn!(error = %err, "System tray initialization failed; continuing without tray icon");
+                    false
+                }
+            };
+
+            let launched_via_autostart = is_autostart_launch(std::env::args());
+            if launched_via_autostart && tray_ready {
+                tracing::info!("Launched via system autostart; staying minimized in system tray");
+            } else {
+                show_main_window(app.handle());
             }
 
             tracing::info!("Application state initialized");
@@ -338,6 +366,8 @@ pub fn run() {
             commands::backups::restore_selective_backup,
             commands::settings::get_app_settings,
             commands::settings::update_app_settings,
+            commands::settings::get_autostart_enabled,
+            commands::settings::set_autostart_enabled,
             commands::updater::get_updater_info,
             commands::updater::check_for_updates,
             commands::updater::download_and_stage_update,
@@ -346,5 +376,17 @@ pub fn run() {
 
     if let Err(err) = builder.run(tauri::generate_context!()) {
         tracing::error!(error = %err, "Failed to run My Schedule App");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_autostart_launch, AUTOSTART_ARG};
+
+    #[test]
+    fn detects_autostart_cli_flag() {
+        assert!(is_autostart_launch(["my-schedule-app", AUTOSTART_ARG]));
+        assert!(!is_autostart_launch(["my-schedule-app"]));
+        assert!(!is_autostart_launch(["my-schedule-app", "--other"]));
     }
 }

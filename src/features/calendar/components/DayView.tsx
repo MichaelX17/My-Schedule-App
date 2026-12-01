@@ -1,6 +1,9 @@
 import { useMemo } from "react";
 import { CalendarClock } from "lucide-react";
 import type { AppointmentDetail } from "@/services/appointments";
+import { useTranslation } from "@/i18n";
+import { formatFriendlyHour } from "@/lib/dateTimeFormat";
+import { useThemeStore } from "@/stores/theme.store";
 import {
   extractLocalDate,
   extractLocalMinutes,
@@ -16,6 +19,8 @@ interface DayViewProps {
 }
 
 export function DayView({ dayYmd, todayYmd, appointments }: DayViewProps) {
+  const { t, language } = useTranslation();
+  const use24Hour = useThemeStore((s) => s.timeFormat === "24h");
   const dayAppointments = useMemo(
     () => getAppointmentsForDay(appointments, dayYmd),
     [appointments, dayYmd]
@@ -51,7 +56,7 @@ export function DayView({ dayYmd, todayYmd, appointments }: DayViewProps) {
   }, [startHour, endHour]);
 
   const isToday = dayYmd === todayYmd;
-  const header = formatDayHeader(dayYmd);
+  const header = formatDayHeader(dayYmd, language);
   const scheduledCount = dayAppointments.filter(
     (a) => a.status === "scheduled"
   ).length;
@@ -71,17 +76,20 @@ export function DayView({ dayYmd, todayYmd, appointments }: DayViewProps) {
           </span>
           {isToday && (
             <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
-              Today
+              {t("common.today")}
             </span>
           )}
         </div>
         <span className="text-xs text-muted-foreground tabular-nums">
           {dayAppointments.length}{" "}
-          {dayAppointments.length === 1 ? "appointment" : "appointments"}
+          {dayAppointments.length === 1
+            ? t("dashboard.appointmentSingular")
+            : t("dashboard.appointmentPlural")}
           {dayAppointments.length > 0 && (
             <>
               {" · "}
-              {scheduledCount} scheduled · {completedCount} completed
+              {scheduledCount} {t("common.scheduled").toLowerCase()} ·{" "}
+              {completedCount} {t("common.completed").toLowerCase()}
             </>
           )}
         </span>
@@ -90,20 +98,20 @@ export function DayView({ dayYmd, todayYmd, appointments }: DayViewProps) {
       {dayAppointments.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
           <CalendarClock className="size-8 text-muted-foreground/60 mb-2" />
-          <p className="text-sm font-medium">No appointments on this day</p>
+          <p className="text-sm font-medium">{t("calendar.noAppointmentsDay")}</p>
           <p className="text-xs text-muted-foreground mt-1">
-            Use &ldquo;New Appointment&rdquo; above or navigate to another date.
+            {t("calendar.noAppointmentsDayHint")}
           </p>
         </div>
       ) : (
         <div className="divide-y divide-border">
           {hours.map((hour) => {
             const slotItems = byHour.get(hour) ?? [];
-            const hourLabel = `${String(hour).padStart(2, "0")}:00`;
+            const hourLabel = formatFriendlyHour(hour, use24Hour);
             return (
               <div
                 key={hour}
-                className="grid grid-cols-[64px_1fr] min-h-12"
+                className="grid grid-cols-[72px_1fr] min-h-12"
               >
                 <div className="border-r border-border px-3 py-2 text-right text-xs font-medium tabular-nums text-muted-foreground bg-muted/15">
                   {hourLabel}

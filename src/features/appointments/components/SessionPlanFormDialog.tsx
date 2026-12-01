@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarPlus, X } from "lucide-react";
+import { CalendarPlus, Check, X } from "lucide-react";
+import { ClientCombobox } from "@/components/shared/ClientCombobox";
 import { DateTimeLocalPicker } from "@/components/shared/DateTimeLocalPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDuration } from "@/features/services/validation";
+import { useTranslation } from "@/i18n";
+import { formatFriendlyTime } from "@/lib/dateTimeFormat";
 import type { CreateSessionPlanWithAppointmentsInput } from "@/services/appointments";
 import { extractErrorMessage } from "@/services/business";
 import type { Client } from "@/services/clients";
 import type { Service } from "@/services/serviceCatalog";
+import { useThemeStore } from "@/stores/theme.store";
 
 interface SessionSlot {
   start_local: string;
@@ -56,7 +60,10 @@ function addDaysLocal(localStr: string, days: number): string {
   return formatLocalDateTime(shifted);
 }
 
-function buildDefaultSlots(count: number, durationMinutes: number): SessionSlot[] {
+function buildDefaultSlots(
+  count: number,
+  durationMinutes: number
+): SessionSlot[] {
   const base = new Date();
   base.setMinutes(0, 0, 0);
   base.setHours(base.getHours() + 1);
@@ -75,12 +82,15 @@ export function SessionPlanFormDialog({
   open,
   clients,
   services,
-  businessTimezone,
   defaultClientId,
   isSubmitting = false,
   onClose,
   onSubmit,
 }: SessionPlanFormDialogProps) {
+  const { t } = useTranslation();
+  const timeFormat = useThemeStore((s) => s.timeFormat);
+  const use24Hour = timeFormat === "24h";
+
   const [clientId, setClientId] = useState(defaultClientId ?? "");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -185,14 +195,6 @@ export function SessionPlanFormDialog({
     );
   };
 
-  const handleSlotEndChange = (index: number, nextEnd: string) => {
-    setSessions((prev) =>
-      prev.map((slot, i) =>
-        i === index ? { ...slot, end_local: nextEnd } : slot
-      )
-    );
-  };
-
   const handleAutoSpaceWeekly = () => {
     const first = sessions[0];
     if (!first?.start_local) return;
@@ -211,25 +213,25 @@ export function SessionPlanFormDialog({
     e.preventDefault();
     setError(null);
     if (!effectiveClientId) {
-      setError("Please select a client.");
+      setError(t("appointments.errPlanClientRequired"));
       return;
     }
     if (!title.trim()) {
-      setError("Session plan title is required.");
+      setError(t("appointments.errPlanNameRequired"));
       return;
     }
     if (plannedSessions < 1 || plannedSessions > 500) {
-      setError("Planned sessions must be between 1 and 500.");
+      setError(t("appointments.errPlanSessionsRange"));
       return;
     }
     if (effectiveServiceIds.length === 0) {
-      setError("Please select at least one service for the planned sessions.");
+      setError(t("appointments.errSelectService"));
       return;
     }
     for (let i = 0; i < sessions.length; i++) {
       const slot = sessions[i];
       if (!slot?.start_local || !slot?.end_local) {
-        setError(`Session ${i + 1}: Please set both start and end date/time.`);
+        setError(t("appointments.errPlanSlotDate", { index: i + 1 }));
         return;
       }
     }
@@ -257,17 +259,16 @@ export function SessionPlanFormDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="plan-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
     >
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-lg overflow-hidden">
+      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-xl overflow-hidden">
         <div className="flex items-center justify-between border-b border-border px-6 py-4 shrink-0">
           <div>
             <h2 id="plan-dialog-title" className="text-lg font-semibold">
-              New Session Plan
+              {t("appointments.newSessionPlan")}
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Creates the session plan together with an individual scheduled
-              appointment for each session.
+              {t("appointments.planDialogSubtitle")}
             </p>
           </div>
           <Button
@@ -276,7 +277,7 @@ export function SessionPlanFormDialog({
             size="icon"
             onClick={handleClose}
             disabled={isSubmitting}
-            aria-label="Close dialog"
+            aria-label={t("common.closeDialog")}
           >
             <X className="size-4" />
           </Button>
@@ -289,29 +290,20 @@ export function SessionPlanFormDialog({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label htmlFor="plan-client">
-                Client <span className="text-destructive">*</span>
+                {t("common.client")} <span className="text-destructive">*</span>
               </Label>
-              <select
+              <ClientCombobox
                 id="plan-client"
+                clients={clients}
                 value={effectiveClientId}
-                onChange={(e) => setClientId(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {clients.length === 0 ? (
-                  <option value="">No active clients available</option>
-                ) : (
-                  clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.full_name}
-                    </option>
-                  ))
-                )}
-              </select>
+                onChange={setClientId}
+              />
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="plan-sessions">
-                Planned Sessions <span className="text-destructive">*</span>
+                {t("appointments.numberOfSessions")}{" "}
+                <span className="text-destructive">*</span>
               </Label>
               <Input
                 id="plan-sessions"
@@ -326,11 +318,12 @@ export function SessionPlanFormDialog({
 
           <div className="space-y-1.5">
             <Label htmlFor="plan-title">
-              Plan Title <span className="text-destructive">*</span>
+              {t("appointments.planName")}{" "}
+              <span className="text-destructive">*</span>
             </Label>
             <Input
               id="plan-title"
-              placeholder="e.g. 8-Session Coaching Series"
+              placeholder={t("appointments.planNamePlaceholder")}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -339,28 +332,30 @@ export function SessionPlanFormDialog({
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label>
-                Services for Each Session{" "}
+                {t("appointments.servicesIncluded")}{" "}
                 <span className="text-destructive">*</span>
               </Label>
               <span className="text-xs text-muted-foreground">
-                Default duration: {formatDuration(totalDurationMinutes)}
+                {t("appointments.eachSessionDuration", {
+                  duration: formatDuration(totalDurationMinutes),
+                })}
               </span>
             </div>
             {services.length === 0 ? (
-              <p className="text-xs text-muted-foreground rounded-md border border-border bg-muted/30 p-3">
-                No active services available. Create a service first.
+              <p className="text-xs text-muted-foreground rounded-lg border border-dashed border-border p-3">
+                {t("appointments.noServicesShort")}
               </p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-32 overflow-y-auto rounded-lg border border-border bg-muted/20 p-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto">
                 {services.map((svc) => {
                   const checked = effectiveServiceIds.includes(svc.id);
                   return (
                     <label
                       key={svc.id}
-                      className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs cursor-pointer transition-colors ${
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs cursor-pointer transition-colors ${
                         checked
-                          ? "border-primary bg-accent/60 text-foreground"
-                          : "border-transparent hover:bg-accent/30 text-foreground"
+                          ? "border-primary bg-primary/8 text-foreground"
+                          : "border-border bg-card hover:bg-accent/50"
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">
@@ -368,8 +363,18 @@ export function SessionPlanFormDialog({
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleService(svc.id)}
-                          className="rounded border-input"
+                          className="sr-only"
                         />
+                        <span
+                          aria-hidden="true"
+                          className={`size-4 rounded flex items-center justify-center border shrink-0 ${
+                            checked
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-input bg-background"
+                          }`}
+                        >
+                          {checked && <Check className="size-3" />}
+                        </span>
                         <span className="truncate font-medium">{svc.name}</span>
                       </span>
                       <span className="text-muted-foreground shrink-0">
@@ -386,11 +391,12 @@ export function SessionPlanFormDialog({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-medium">
-                  Session Appointments ({sessions.length})
+                  {t("appointments.sessionDatesTimes", {
+                    count: sessions.length,
+                  })}
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Timezone: {businessTimezone}. Set date, hour, and minute for
-                  each session.
+                  {t("appointments.sessionEndAutoHint")}
                 </p>
               </div>
               {sessions.length > 1 && (
@@ -401,57 +407,69 @@ export function SessionPlanFormDialog({
                   onClick={handleAutoSpaceWeekly}
                 >
                   <CalendarPlus className="size-3.5" />
-                  Auto-space weekly from Session 1
+                  {t("appointments.spaceWeekly")}
                 </Button>
               )}
             </div>
 
-            <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
               {sessions.map((slot, idx) => (
                 <div
                   key={idx}
-                  className="rounded-lg border border-border bg-muted/20 p-3 space-y-2.5"
+                  className="rounded-lg border border-border bg-muted/25 p-3 space-y-2"
                 >
-                  <div className="text-xs font-semibold text-foreground">
-                    Session {idx + 1} of {sessions.length}
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-foreground">
+                      {t("appointments.sessionOf", {
+                        index: idx + 1,
+                        total: sessions.length,
+                      })}
+                    </span>
+                    {slot.end_local && (
+                      <span className="text-muted-foreground">
+                        {t("appointments.endsAt")}{" "}
+                        {formatFriendlyTime(
+                          slot.end_local.slice(11, 16),
+                          use24Hour
+                        )}
+                      </span>
+                    )}
                   </div>
-                  <div className="grid grid-cols-1 gap-2.5">
-                    <DateTimeLocalPicker
-                      id={`plan-session-${idx + 1}-start`}
-                      label={`Session ${idx + 1} Start`}
-                      value={slot.start_local}
-                      onChange={(val) => handleSlotStartChange(idx, val)}
-                      required
-                    />
-                    <DateTimeLocalPicker
-                      id={`plan-session-${idx + 1}-end`}
-                      label={`Session ${idx + 1} End`}
-                      value={slot.end_local}
-                      onChange={(val) => handleSlotEndChange(idx, val)}
-                      required
-                    />
-                  </div>
+                  <DateTimeLocalPicker
+                    id={`plan-session-${idx + 1}-start`}
+                    label={t("appointments.sessionStartLabel", {
+                      index: idx + 1,
+                    })}
+                    value={slot.start_local}
+                    onChange={(val) => handleSlotStartChange(idx, val)}
+                    required
+                  />
                 </div>
               ))}
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="plan-description">Description</Label>
+            <Label htmlFor="plan-description">
+              {t("common.notes")}{" "}
+              <span className="text-xs font-normal text-muted-foreground">
+                {t("common.optional")}
+              </span>
+            </Label>
             <textarea
               id="plan-description"
               rows={2}
-              placeholder="Optional overview of this session plan"
+              placeholder={t("appointments.planNotesPlaceholder")}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground shadow-2xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
 
           {error && (
             <div
               role="alert"
-              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
             >
               {error}
             </div>
@@ -464,7 +482,7 @@ export function SessionPlanFormDialog({
               onClick={handleClose}
               disabled={isSubmitting}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button
               type="submit"
@@ -473,8 +491,14 @@ export function SessionPlanFormDialog({
               }
             >
               {isSubmitting
-                ? "Creating Plan & Appointments..."
-                : `Create Plan & ${sessions.length} ${sessions.length === 1 ? "Appointment" : "Appointments"}`}
+                ? t("appointments.creatingPlan")
+                : t("appointments.createPlanAndAppts", {
+                    count: sessions.length,
+                    word:
+                      sessions.length === 1
+                        ? t("appointments.appointmentWordSingular")
+                        : t("appointments.appointmentWordPlural"),
+                  })}
             </Button>
           </div>
         </form>

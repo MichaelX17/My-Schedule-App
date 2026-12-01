@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, CalendarClock, Check, CheckCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useTranslation } from "@/i18n";
 import type { NotificationItem, NotificationKind } from "@/services/reminders";
 import {
   useMarkAllNotificationsRead,
@@ -9,19 +10,20 @@ import {
   useNotificationsList,
 } from "../hooks/useReminders";
 
-function reminderKindLabel(kind: NotificationKind): string {
-  switch (kind) {
-    case "one_day_before":
-      return "1 day before";
-    case "one_hour_before":
-      return "1 hour before";
-    case "day_of_launch":
-      return "Today";
-  }
-}
-
 export function ReminderAlertModal() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
+
+  const reminderKindLabel = (kind: NotificationKind): string => {
+    switch (kind) {
+      case "one_day_before":
+        return t("reminders.kindOneDay");
+      case "one_hour_before":
+        return t("reminders.kindOneHour");
+      case "day_of_launch":
+        return t("common.today");
+    }
+  };
   const { data: notifications = [] } = useNotificationsList(false);
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
@@ -96,11 +98,13 @@ export function ReminderAlertModal() {
                 className="text-base font-semibold truncate"
               >
                 {activeAlerts.length === 1
-                  ? "Appointment Reminder"
-                  : `${activeAlerts.length} Appointment Reminders`}
+                  ? t("reminders.modalSingleTitle")
+                  : t("reminders.modalManyTitle", {
+                      count: activeAlerts.length,
+                    })}
               </h2>
               <p className="text-xs text-muted-foreground">
-                Upcoming scheduled sessions requiring your attention
+                {t("reminders.modalSubtitle")}
               </p>
             </div>
           </div>
@@ -129,7 +133,7 @@ export function ReminderAlertModal() {
                 </span>
                 {item.os_delivery_status === "delivered" && (
                   <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                    System notified
+                    {t("reminders.badgeSystemNotified")}
                   </span>
                 )}
               </div>
@@ -146,7 +150,7 @@ export function ReminderAlertModal() {
                     onClick={() => void handleViewAppointment(item)}
                   >
                     <CalendarClock className="size-3.5" />
-                    View Appointment
+                    {t("reminders.viewAppointment")}
                   </Button>
                 )}
                 <Button
@@ -157,7 +161,7 @@ export function ReminderAlertModal() {
                   onClick={() => void markRead.mutateAsync(item.id)}
                 >
                   <Check className="size-3.5" />
-                  Acknowledge
+                  {t("reminders.acknowledge")}
                 </Button>
               </div>
             </div>
@@ -174,13 +178,13 @@ export function ReminderAlertModal() {
               onClick={() => void markAllRead.mutateAsync()}
             >
               <CheckCheck className="size-4" />
-              Mark All Read
+              {t("reminders.markAllRead")}
             </Button>
           ) : (
             <span />
           )}
           <Button type="button" variant="outline" size="sm" onClick={handleCloseModal}>
-            Close
+            {t("common.close")}
           </Button>
         </div>
       </div>

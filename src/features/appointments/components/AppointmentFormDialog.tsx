@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, UserPlus, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, UserPlus, X } from "lucide-react";
+import { ClientCombobox } from "@/components/shared/ClientCombobox";
 import { DateTimeLocalPicker } from "@/components/shared/DateTimeLocalPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDuration } from "@/features/services/validation";
+import { useTranslation } from "@/i18n";
+import {
+  formatFriendlyTime,
+  formatFriendlyTimeRange,
+} from "@/lib/dateTimeFormat";
 import {
   checkAppointmentOverlaps,
   type AppointmentDetail,
@@ -18,6 +24,15 @@ import { extractErrorMessage } from "@/services/business";
 import type { Client } from "@/services/clients";
 import type { Service } from "@/services/serviceCatalog";
 import { isTauriRuntime } from "@/services/tauri";
+import { useThemeStore } from "@/stores/theme.store";
+
+const DURATION_PRESETS = [
+  { minutes: 30, labelKey: "common.min30" },
+  { minutes: 45, labelKey: "common.min45" },
+  { minutes: 60, labelKey: "common.hr1" },
+  { minutes: 90, labelKey: "common.hr1_5" },
+  { minutes: 120, labelKey: "common.hr2" },
+] as const;
 
 function defaultLocalSlot(): { start: string; end: string } {
   const now = new Date();
@@ -31,19 +46,26 @@ function defaultLocalSlot(): { start: string; end: string } {
   return { start: fmt(now), end: fmt(end) };
 }
 
-function addMinutesToLocal(startLocal: string, minutes: number): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(startLocal);
-  if (!match) return startLocal;
+function parseLocalToDate(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
   const [, y, mo, d, h, mi] = match;
-  const dt = new Date(
-    Number(y),
-    Number(mo) - 1,
-    Number(d),
-    Number(h),
-    Number(mi) + minutes
-  );
+  return new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi));
+}
+
+function addMinutesToLocal(startLocal: string, minutes: number): string {
+  const dt = parseLocalToDate(startLocal);
+  if (!dt) return startLocal;
+  const next = new Date(dt.getTime() + minutes * 60_000);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+  return `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}T${pad(next.getHours())}:${pad(next.getMinutes())}`;
+}
+
+function diffLocalMinutes(startLocal: string, endLocal: string): number {
+  const s = parseLocalToDate(startLocal);
+  const e = parseLocalToDate(endLocal);
+  if (!s || !e) return 60;
+  return Math.round((e.getTime() - s.getTime()) / 60_000);
 }
 
 interface AppointmentFormDialogProps {
@@ -71,12 +93,15 @@ export function AppointmentFormDialog({
   clients,
   services,
   sessionPlans,
-  businessTimezone,
   isSubmitting = false,
   onClose,
   onCreate,
   onUpdate,
 }: AppointmentFormDialogProps) {
+  const { t, language } = useTranslation();
+  const timeFormat = useThemeStore((s) => s.timeFormat);
+  const use24Hour = timeFormat === "24h";
+
   const defaults = useMemo(() => defaultLocalSlot(), []);
   const [clientMode, setClientMode] = useState<"existing" | "inline">("existing");
   const [clientId, setClientId] = useState(
@@ -97,6 +122,7 @@ export function AppointmentFormDialog({
   const [endLocal, setEndLocal] = useState(
     initialAppointment?.end_local ?? defaults.end
   );
+  const [showCustomEnd, setShowCustomEnd] = useState(false);
   const [dstChoice, setDstChoice] = useState<DstDisambiguation | "">("");
   const [notes, setNotes] = useState(initialAppointment?.notes ?? "");
   const [overlaps, setOverlaps] = useState<OverlapWarning[]>([]);
@@ -113,6 +139,11 @@ export function AppointmentFormDialog({
         (p) => p.client_id === effectiveClientId && p.status !== "archived"
       ),
     [sessionPlans, effectiveClientId]
+  );
+
+  const currentDurationMinutes = useMemo(
+    () => diffLocalMinutes(startLocal, endLocal),
+    [startLocal, endLocal]
   );
 
   // Live non-blocking overlap check
@@ -179,14 +210,24 @@ export function AppointmentFormDialog({
 
   const handleStartChange = (nextStart: string) => {
     setStartLocal(nextStart);
-    if (selectedServiceIds.length > 0) {
-      const totalMins = selectedServiceIds.reduce((sum, svcId) => {
-        const svc = services.find((s) => s.id === svcId);
-        return sum + (svc?.default_duration_minutes ?? 0);
-      }, 0);
-      if (totalMins >= 5) {
-        setEndLocal(addMinutesToLocal(nextStart, totalMins));
-      }
+    if (!nextStart) return;
+    const serviceMins = selectedServiceIds.reduce((sum, svcId) => {
+      const svc = services.find((s) => s.id === svcId);
+      return sum + (svc?.default_duration_minutes ?? 0);
+    }, 0);
+    const keepMins =
+      serviceMins >= 5
+        ? serviceMins
+        : currentDurationMinutes >= 5
+          ? currentDurationMinutes
+          : 60;
+    setEndLocal(addMinutesToLocal(nextStart, keepMins));
+  };
+
+  const handleSelectDurationPreset = (minutes: number) => {
+    setShowCustomEnd(false);
+    if (startLocal) {
+      setEndLocal(addMinutesToLocal(startLocal, minutes));
     }
   };
 
@@ -195,15 +236,15 @@ export function AppointmentFormDialog({
     setSubmitError(null);
 
     if (selectedServiceIds.length === 0) {
-      setSubmitError("Please select at least one service.");
+      setSubmitError(t("appointments.errSelectService"));
       return;
     }
     if (!startLocal || !endLocal) {
-      setSubmitError("Start and end times are required.");
+      setSubmitError(t("appointments.errDateRequired"));
       return;
     }
     if (endLocal <= startLocal) {
-      setSubmitError("End time must be after start time.");
+      setSubmitError(t("appointments.errEndAfterStart"));
       return;
     }
 
@@ -211,7 +252,7 @@ export function AppointmentFormDialog({
       if (mode === "create" && onCreate) {
         if (clientMode === "inline") {
           if (!inlineName.trim()) {
-            setSubmitError("New client name is required.");
+            setSubmitError(t("appointments.errClientNameRequired"));
             return;
           }
           await onCreate({
@@ -232,9 +273,7 @@ export function AppointmentFormDialog({
           });
         } else {
           if (!effectiveClientId) {
-            setSubmitError(
-              "Please select a client or switch to creating one inline."
-            );
+            setSubmitError(t("appointments.errSelectClient"));
             return;
           }
           await onCreate({
@@ -269,34 +308,35 @@ export function AppointmentFormDialog({
     dstChoice !== "" ||
     (submitError?.toLowerCase().includes("occurs twice") ?? false);
 
+  const endTimeLabel = endLocal
+    ? formatFriendlyTime(endLocal.slice(11, 16), use24Hour)
+    : "";
+
+  const isPresetDuration = DURATION_PRESETS.some(
+    (p) => p.minutes === currentDurationMinutes
+  );
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="appointment-dialog-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
     >
-      <div className="w-full max-w-2xl rounded-xl border border-border bg-card text-card-foreground shadow-lg overflow-hidden my-auto">
+      <div className="w-full max-w-2xl rounded-xl border border-border bg-card text-card-foreground shadow-xl overflow-hidden my-auto">
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
-          <div>
-            <h2 id="appointment-dialog-title" className="text-lg font-semibold">
-              {mode === "create" ? "New Appointment" : "Edit Appointment"}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Times use business timezone{" "}
-              <span className="font-mono text-foreground">
-                {businessTimezone}
-              </span>
-              .
-            </p>
-          </div>
+          <h2 id="appointment-dialog-title" className="text-lg font-semibold">
+            {mode === "create"
+              ? t("appointments.newAppointmentTitle")
+              : t("appointments.editAppointmentTitle")}
+          </h2>
           <Button
             type="button"
             variant="ghost"
             size="icon"
             onClick={onClose}
             disabled={isSubmitting}
-            aria-label="Close dialog"
+            aria-label={t("common.closeDialog")}
           >
             <X className="size-4" />
           </Button>
@@ -304,18 +344,21 @@ export function AppointmentFormDialog({
 
         <form
           onSubmit={handleSubmit}
-          className="p-6 space-y-5 max-h-[80vh] overflow-y-auto"
+          className="p-6 space-y-5 max-h-[82vh] overflow-y-auto"
         >
+          {/* 1. Client */}
           {mode === "create" ? (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="appt-client">
-                  Client <span className="text-destructive">*</span>
+                  {t("common.client")}{" "}
+                  <span className="text-destructive">*</span>
                 </Label>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
+                  className="h-7 text-xs text-primary hover:text-primary"
                   onClick={() => {
                     setClientMode((prev) =>
                       prev === "existing" ? "inline" : "existing"
@@ -325,67 +368,63 @@ export function AppointmentFormDialog({
                 >
                   <UserPlus className="size-3.5" />
                   {clientMode === "existing"
-                    ? "Create New Client Inline"
-                    : "Select Existing Client"}
+                    ? t("appointments.newClientBtn")
+                    : t("appointments.chooseExistingClient")}
                 </Button>
               </div>
 
               {clientMode === "existing" ? (
-                <select
+                <ClientCombobox
                   id="appt-client"
+                  clients={clients}
                   value={effectiveClientId}
-                  onChange={(e) => {
-                    setClientId(e.target.value);
+                  onChange={(nextId) => {
+                    setClientId(nextId);
                     setSessionPlanId("");
                   }}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {clients.length === 0 ? (
-                    <option value="">
-                      No active clients yet — click &ldquo;Create New Client
-                      Inline&rdquo;
-                    </option>
-                  ) : (
-                    clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.full_name}
-                        {c.phone ? ` (${c.phone})` : ""}
-                      </option>
-                    ))
-                  )}
-                </select>
+                  onCreateNew={(prefill) => {
+                    setInlineName(prefill);
+                    setClientMode("inline");
+                    setSessionPlanId("");
+                  }}
+                />
               ) : (
-                <div className="rounded-lg border border-border bg-muted/20 p-4 space-y-3">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    New client will be saved together with this appointment.
+                <div className="rounded-lg border border-border bg-muted/35 p-4 space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    {t("appointments.newClientHint")}
                   </p>
                   <div className="space-y-1.5">
                     <Label htmlFor="inline-client-name">
-                      Full Name <span className="text-destructive">*</span>
+                      {t("appointments.fullName")}{" "}
+                      <span className="text-destructive">*</span>
                     </Label>
                     <Input
                       id="inline-client-name"
-                      placeholder="e.g. Lucia Gomez"
+                      placeholder={t("appointments.fullNamePlaceholder")}
                       value={inlineName}
                       onChange={(e) => setInlineName(e.target.value)}
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="inline-client-phone">Phone</Label>
+                      <Label htmlFor="inline-client-phone">
+                        {t("onboarding.phone")}
+                      </Label>
                       <Input
                         id="inline-client-phone"
-                        placeholder="+34 600 000 000"
+                        placeholder={t("appointments.phonePlaceholder")}
                         value={inlinePhone}
                         onChange={(e) => setInlinePhone(e.target.value)}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="inline-client-email">Email</Label>
+                      <Label htmlFor="inline-client-email">
+                        {t("onboarding.email")}
+                      </Label>
                       <Input
                         id="inline-client-email"
                         type="email"
-                        placeholder="client@example.com"
+                        placeholder={t("appointments.emailPlaceholder")}
                         value={inlineEmail}
                         onChange={(e) => setInlineEmail(e.target.value)}
                       />
@@ -395,22 +434,24 @@ export function AppointmentFormDialog({
               )}
             </div>
           ) : (
-            <div className="text-sm">
-              <span className="text-muted-foreground">Client:</span>{" "}
-              <span className="font-medium">
+            <div className="rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 text-sm">
+              <span className="text-muted-foreground">
+                {t("common.client")}:
+              </span>{" "}
+              <span className="font-semibold">
                 {initialAppointment?.client_name}
               </span>
             </div>
           )}
 
+          {/* 2. Services */}
           <div className="space-y-2">
             <Label>
-              Services <span className="text-destructive">*</span>
+              {t("common.service")} <span className="text-destructive">*</span>
             </Label>
             {services.length === 0 ? (
-              <p className="text-xs text-muted-foreground rounded-md border border-dashed border-border p-3">
-                No active services found. Add at least one service in the
-                Services section first.
+              <p className="text-xs text-muted-foreground rounded-lg border border-dashed border-border p-3">
+                {t("appointments.noServicesYet")}
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -419,19 +460,29 @@ export function AppointmentFormDialog({
                   return (
                     <label
                       key={svc.id}
-                      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm cursor-pointer transition-colors ${
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-sm cursor-pointer transition-colors ${
                         checked
-                          ? "border-primary bg-accent/60 text-foreground"
-                          : "border-border bg-background hover:bg-accent/30"
+                          ? "border-primary bg-primary/8 text-foreground shadow-2xs"
+                          : "border-border bg-card hover:bg-accent/50"
                       }`}
                     >
-                      <span className="flex items-center gap-2 min-w-0">
+                      <span className="flex items-center gap-2.5 min-w-0">
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleService(svc.id)}
-                          className="rounded border-input"
+                          className="sr-only"
                         />
+                        <span
+                          aria-hidden="true"
+                          className={`size-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                            checked
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-input bg-background"
+                          }`}
+                        >
+                          {checked && <Check className="size-3" />}
+                        </span>
                         <span className="truncate font-medium">{svc.name}</span>
                       </span>
                       <span className="text-xs text-muted-foreground shrink-0">
@@ -444,40 +495,101 @@ export function AppointmentFormDialog({
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4">
+          {/* 3. Date, Start Time & Duration */}
+          <div className="space-y-3 rounded-xl border border-border bg-muted/25 p-4">
             <DateTimeLocalPicker
               id="appt-start"
-              label={`Start (${businessTimezone})`}
+              label={t("appointments.dateAndStartTime")}
               value={startLocal}
               onChange={handleStartChange}
               required
             />
 
-            <DateTimeLocalPicker
-              id="appt-end"
-              label={`End (${businessTimezone})`}
-              value={endLocal}
-              onChange={setEndLocal}
-              required
-            />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>{t("common.duration")}</Label>
+                {endTimeLabel && currentDurationMinutes > 0 && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                    <Clock className="size-3" aria-hidden="true" />
+                    {t("appointments.endsAt")}{" "}
+                    <span className="text-foreground">{endTimeLabel}</span>
+                    {` (${formatDuration(currentDurationMinutes)})`}
+                  </span>
+                )}
+              </div>
+
+              <div
+                role="group"
+                aria-label={t("common.duration")}
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {DURATION_PRESETS.map((preset) => {
+                  const active =
+                    !showCustomEnd &&
+                    currentDurationMinutes === preset.minutes;
+                  return (
+                    <button
+                      key={preset.minutes}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleSelectDurationPreset(preset.minutes)}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-foreground hover:bg-accent"
+                      }`}
+                    >
+                      {t(preset.labelKey)}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  aria-pressed={showCustomEnd || !isPresetDuration}
+                  onClick={() => setShowCustomEnd((prev) => !prev)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    showCustomEnd || !isPresetDuration
+                      ? "border-primary bg-accent text-accent-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-accent"
+                  }`}
+                >
+                  {showCustomEnd
+                    ? t("appointments.hideCustomEnd")
+                    : t("appointments.customEndTime")}
+                </button>
+              </div>
+            </div>
+
+            {showCustomEnd && (
+              <div className="pt-2 border-t border-border">
+                <DateTimeLocalPicker
+                  id="appt-end"
+                  label={t("appointments.endDateAndTime")}
+                  value={endLocal}
+                  onChange={setEndLocal}
+                  required
+                />
+              </div>
+            )}
           </div>
 
           {showDstDisambiguation && (
-            <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3">
-              <Label htmlFor="dst-choice">
-                Daylight-Saving Occurrence (Optional)
-              </Label>
+            <div className="space-y-1.5 rounded-lg border border-amber-500/40 bg-amber-500/8 p-3">
+              <Label htmlFor="dst-choice">{t("appointments.dstTitle")}</Label>
+              <p className="text-xs text-muted-foreground">
+                {t("appointments.dstHint")}
+              </p>
               <select
                 id="dst-choice"
                 value={dstChoice}
                 onChange={(e) =>
                   setDstChoice(e.target.value as DstDisambiguation | "")
                 }
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground"
+                className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm text-foreground"
               >
-                <option value="">Not specified</option>
-                <option value="earlier">Earlier occurrence (before clock change)</option>
-                <option value="later">Later occurrence (after clock change)</option>
+                <option value="">{t("appointments.dstChoose")}</option>
+                <option value="earlier">{t("appointments.dstEarlier")}</option>
+                <option value="later">{t("appointments.dstLater")}</option>
               </select>
             </div>
           )}
@@ -485,48 +597,63 @@ export function AppointmentFormDialog({
           {overlaps.length > 0 && (
             <div
               role="status"
-              className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground"
+              className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-foreground"
             >
               <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="font-medium">
-                  Overlap warning: this time overlaps {overlaps.length} scheduled{" "}
-                  {overlaps.length === 1 ? "appointment" : "appointments"}.
+                  {t("appointments.overlapHeading", {
+                    count: overlaps.length,
+                    word:
+                      overlaps.length === 1
+                        ? t("dashboard.appointmentSingular")
+                        : t("dashboard.appointmentPlural"),
+                  })}
                 </p>
                 <ul className="list-disc pl-4 space-y-0.5 text-muted-foreground">
                   {overlaps.map((o) => (
                     <li key={o.appointment_id}>
-                      {o.client_name} ({o.start_local.replace("T", " ")} –{" "}
-                      {o.end_local.slice(11)})
+                      {o.client_name} (
+                      {formatFriendlyTimeRange(o.start_local, o.end_local, {
+                        use24Hour,
+                        language,
+                      })}
+                      )
                     </li>
                   ))}
                 </ul>
                 <p className="text-muted-foreground">
-                  You may still save if an overlapping booking is intentional.
+                  {t("appointments.overlapFooter")}
                 </p>
               </div>
             </div>
           )}
 
-          {clientMode === "existing" && (
+          {/* Session plan selector shown only when relevant for the selected client */}
+          {clientMode === "existing" && clientPlans.length > 0 && (
             <div className="space-y-1.5">
               <Label htmlFor="appt-plan">
-                Session Plan{" "}
+                {t("appointments.sessionPlanLabel")}{" "}
                 <span className="text-xs font-normal text-muted-foreground">
-                  (Optional)
+                  {t("common.optional")}
                 </span>
               </Label>
               <select
                 id="appt-plan"
                 value={sessionPlanId}
                 onChange={(e) => setSessionPlanId(e.target.value)}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm text-foreground shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <option value="">Independent appointment (no session plan)</option>
+                <option value="">
+                  {t("appointments.singleAppointmentOption")}
+                </option>
                 {clientPlans.map((plan) => (
                   <option key={plan.id} value={plan.id}>
-                    {plan.title} ({plan.linked_completed}/{plan.planned_sessions}{" "}
-                    completed)
+                    {t("appointments.planProgressOption", {
+                      title: plan.title,
+                      completed: plan.linked_completed,
+                      planned: plan.planned_sessions,
+                    })}
                   </option>
                 ))}
               </select>
@@ -534,41 +661,46 @@ export function AppointmentFormDialog({
           )}
 
           <div className="space-y-1.5">
-            <Label htmlFor="appt-notes">Notes</Label>
+            <Label htmlFor="appt-notes">
+              {t("common.notes")}{" "}
+              <span className="text-xs font-normal text-muted-foreground">
+                {t("common.optional")}
+              </span>
+            </Label>
             <textarea
               id="appt-notes"
               rows={2}
-              placeholder="Optional appointment notes"
+              placeholder={t("appointments.notesPlaceholder")}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground shadow-2xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
 
           {submitError && (
             <div
               role="alert"
-              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
             >
               {submitError}
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
               disabled={isSubmitting}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting
-                ? "Saving..."
+                ? t("common.saving")
                 : mode === "create"
-                  ? "Schedule Appointment"
-                  : "Save Changes"}
+                  ? t("common.scheduleAppointment")
+                  : t("common.saveChanges")}
             </Button>
           </div>
         </form>

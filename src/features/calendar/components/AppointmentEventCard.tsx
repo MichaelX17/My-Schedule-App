@@ -10,10 +10,15 @@ import type {
   AppointmentDetail,
   AppointmentStatus,
 } from "@/services/appointments";
+import { useTranslation } from "@/i18n";
+import {
+  formatFriendlyAppointmentTimeForDay,
+  formatFriendlyTime,
+} from "@/lib/dateTimeFormat";
+import { useThemeStore } from "@/stores/theme.store";
 import {
   extractLocalTime,
   formatAppointmentDuration,
-  formatAppointmentTimeForDay,
 } from "../utils/calendarDate";
 
 interface StatusPresentation {
@@ -26,13 +31,20 @@ interface StatusPresentation {
 }
 
 function getStatusPresentation(
-  status: AppointmentStatus
+  status: AppointmentStatus,
+  labels: {
+    completed: string;
+    done: string;
+    cancelled: string;
+    missed: string;
+    scheduled: string;
+  }
 ): StatusPresentation {
   switch (status) {
     case "completed":
       return {
-        label: "Completed",
-        shortLabel: "Done",
+        label: labels.completed,
+        shortLabel: labels.done,
         icon: CheckCircle2,
         cardClasses:
           "border-l-[3px] border-l-emerald-500 bg-emerald-500/10 hover:bg-emerald-500/15 dark:bg-emerald-500/12 dark:hover:bg-emerald-500/20",
@@ -42,8 +54,8 @@ function getStatusPresentation(
       };
     case "cancelled":
       return {
-        label: "Cancelled",
-        shortLabel: "Cancelled",
+        label: labels.cancelled,
+        shortLabel: labels.cancelled,
         icon: XCircle,
         cardClasses:
           "border-l-[3px] border-l-muted-foreground/50 bg-muted/60 hover:bg-muted/85 opacity-80",
@@ -52,8 +64,8 @@ function getStatusPresentation(
       };
     case "missed":
       return {
-        label: "Missed",
-        shortLabel: "Missed",
+        label: labels.missed,
+        shortLabel: labels.missed,
         icon: AlertTriangle,
         cardClasses:
           "border-l-[3px] border-l-amber-500 bg-amber-500/10 hover:bg-amber-500/15 dark:bg-amber-500/12 dark:hover:bg-amber-500/20",
@@ -63,8 +75,8 @@ function getStatusPresentation(
     case "scheduled":
     default:
       return {
-        label: "Scheduled",
-        shortLabel: "Scheduled",
+        label: labels.scheduled,
+        shortLabel: labels.scheduled,
         icon: Clock,
         cardClasses:
           "border-l-[3px] border-l-primary bg-secondary/70 hover:bg-accent/70",
@@ -85,10 +97,26 @@ export function AppointmentEventCard({
   dayYmd,
   variant = "standard",
 }: AppointmentEventCardProps) {
-  const status = getStatusPresentation(appointment.status);
+  const { t, language } = useTranslation();
+  const use24Hour = useThemeStore((s) => s.timeFormat === "24h");
+  const status = getStatusPresentation(appointment.status, {
+    completed: t("common.completed"),
+    done: t("common.done"),
+    cancelled: t("common.cancelled"),
+    missed: t("common.missed"),
+    scheduled: t("common.scheduled"),
+  });
   const StatusIcon = status.icon;
-  const timeLabel = formatAppointmentTimeForDay(appointment, dayYmd);
-  const startTime = extractLocalTime(appointment.start_local);
+  const timeLabel = formatFriendlyAppointmentTimeForDay(
+    appointment,
+    dayYmd,
+    use24Hour,
+    language
+  );
+  const startTime = formatFriendlyTime(
+    extractLocalTime(appointment.start_local),
+    use24Hour
+  );
   const durationLabel = formatAppointmentDuration(appointment);
   const serviceSummary = appointment.services
     .map((s) => s.service_name_snapshot)
@@ -227,7 +255,7 @@ export function AppointmentEventCard({
             {appointment.client_name}
             {appointment.client_is_archived && (
               <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                (Archived)
+                ({t("common.archived")})
               </span>
             )}
           </p>

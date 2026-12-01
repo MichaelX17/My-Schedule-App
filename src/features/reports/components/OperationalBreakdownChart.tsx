@@ -1,4 +1,5 @@
 import { formatDayHeader } from "@/features/calendar/utils/calendarDate";
+import { useTranslation } from "@/i18n";
 import type { DailyBreakdownPoint, ReportPeriodType } from "@/services/reports";
 
 interface OperationalBreakdownChartProps {
@@ -10,6 +11,7 @@ export function OperationalBreakdownChart({
   periodType,
   points,
 }: OperationalBreakdownChartProps) {
+  const { t, language } = useTranslation();
   const maxTotal = Math.max(1, ...points.map((p) => p.total));
   const hasAnyAppointments = points.some((p) => p.total > 0);
 
@@ -17,37 +19,35 @@ export function OperationalBreakdownChart({
     <div className="space-y-4">
       <div className="rounded-xl border border-border bg-card p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">
-            Daily Appointments by Status
-          </h3>
+          <h3 className="text-sm font-semibold">{t("reports.chartTitle")}</h3>
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="size-2.5 rounded-xs bg-emerald-600 dark:bg-emerald-400"
                 aria-hidden="true"
               />
-              Completed
+              {t("common.completed")}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="size-2.5 rounded-xs bg-primary"
                 aria-hidden="true"
               />
-              Scheduled
+              {t("common.scheduled")}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="size-2.5 rounded-xs bg-muted-foreground/50"
                 aria-hidden="true"
               />
-              Cancelled
+              {t("common.cancelled")}
             </span>
           </div>
         </div>
 
         {!hasAnyAppointments ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            No appointments recorded during this reporting period.
+            {t("reports.chartEmpty")}
           </p>
         ) : (
           <div
@@ -68,7 +68,7 @@ export function OperationalBreakdownChart({
               }
             >
               {points.map((point) => {
-                const header = formatDayHeader(point.date_local);
+                const header = formatDayHeader(point.date_local, language);
                 const completedPct = (point.completed / maxTotal) * 100;
                 const scheduledPct = (point.scheduled / maxTotal) * 100;
                 const cancelledPct = (point.cancelled / maxTotal) * 100;
@@ -81,7 +81,7 @@ export function OperationalBreakdownChart({
                   <div
                     key={point.date_local}
                     className="flex flex-col items-center h-full justify-end gap-1"
-                    title={`${point.date_local}: ${point.total} total (${point.completed} completed, ${point.scheduled} scheduled, ${point.cancelled} cancelled)`}
+                    title={`${point.date_local}: ${point.total} (${point.completed} ${t("common.completed").toLowerCase()}, ${point.scheduled} ${t("common.scheduled").toLowerCase()}, ${point.cancelled} ${t("common.cancelled").toLowerCase()})`}
                   >
                     <span className="text-[10px] tabular-nums text-muted-foreground">
                       {point.total > 0 ? point.total : ""}
@@ -120,22 +120,34 @@ export function OperationalBreakdownChart({
       {/* Accessible tabular alternative */}
       <div className="rounded-xl border border-border bg-card overflow-hidden">
         <div className="border-b border-border bg-muted/30 px-4 py-2.5">
-          <h3 className="text-sm font-semibold">Daily Breakdown Table</h3>
+          <h3 className="text-sm font-semibold">
+            {t("reports.dailyBreakdownTable")}
+          </h3>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-border bg-muted/20 text-xs text-muted-foreground">
               <tr>
-                <th className="px-4 py-2 text-left font-medium">Date</th>
-                <th className="px-4 py-2 text-right font-medium">Scheduled</th>
-                <th className="px-4 py-2 text-right font-medium">Completed</th>
-                <th className="px-4 py-2 text-right font-medium">Cancelled</th>
-                <th className="px-4 py-2 text-right font-medium">Total</th>
+                <th className="px-4 py-2 text-left font-medium">
+                  {t("common.date")}
+                </th>
+                <th className="px-4 py-2 text-right font-medium">
+                  {t("common.scheduled")}
+                </th>
+                <th className="px-4 py-2 text-right font-medium">
+                  {t("common.completed")}
+                </th>
+                <th className="px-4 py-2 text-right font-medium">
+                  {t("common.cancelled")}
+                </th>
+                <th className="px-4 py-2 text-right font-medium">
+                  {t("reports.kpiTotal")}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {points.map((point) => {
-                const header = formatDayHeader(point.date_local);
+                const header = formatDayHeader(point.date_local, language);
                 return (
                   <tr
                     key={point.date_local}
@@ -144,7 +156,9 @@ export function OperationalBreakdownChart({
                     }
                   >
                     <td className="px-4 py-2 tabular-nums">
-                      {point.date_local} ({header.weekdayShort})
+                      {language === "es"
+                        ? `${header.weekdayShort}, ${header.dayNum} ${header.monthShort}`
+                        : `${header.weekdayShort}, ${header.monthShort} ${header.dayNum}`}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums">
                       {point.scheduled}

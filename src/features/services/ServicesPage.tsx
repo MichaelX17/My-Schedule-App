@@ -15,6 +15,7 @@ import {
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useTranslation } from "@/i18n";
 import { extractErrorMessage } from "@/services/business";
 import type {
   Service,
@@ -34,14 +35,21 @@ import {
 } from "./hooks/useServices";
 import { formatDuration, type normalizeServiceFormInput } from "./validation";
 
-const FILTER_TABS: { value: ServiceStatusFilter; label: string }[] = [
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "Inactive" },
-  { value: "archived", label: "Archived" },
-  { value: "all", label: "All" },
+const FILTER_TABS = [
+  { value: "active" as ServiceStatusFilter, labelKey: "common.active" as const },
+  {
+    value: "inactive" as ServiceStatusFilter,
+    labelKey: "common.inactive" as const,
+  },
+  {
+    value: "archived" as ServiceStatusFilter,
+    labelKey: "common.archived" as const,
+  },
+  { value: "all" as ServiceStatusFilter, labelKey: "common.all" as const },
 ];
 
 export function ServicesPage() {
+  const { t } = useTranslation();
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filter, setFilter] = useState<ServiceStatusFilter>("active");
@@ -145,15 +153,16 @@ export function ServicesPage() {
       header={
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Services</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {t("services.title")}
+            </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Define the services you offer and their default durations. Inactive
-              or archived services remain preserved in historical appointments.
+              {t("services.subtitle")}
             </p>
           </div>
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="size-4" />
-            New Service
+            {t("services.newService")}
           </Button>
         </div>
       }
@@ -188,7 +197,7 @@ export function ServicesPage() {
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <span>{tab.label}</span>
+                <span>{t(tab.labelKey)}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] ${
                     isSelected
@@ -209,8 +218,8 @@ export function ServicesPage() {
             <Input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search service name or description..."
-              aria-label="Search services"
+              placeholder={t("services.searchPlaceholder")}
+              aria-label={t("services.searchPlaceholder")}
               className="pl-8"
             />
           </div>
@@ -221,11 +230,13 @@ export function ServicesPage() {
             onChange={(e) => setSortBy(e.target.value as ServiceSortBy)}
             className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <option value="name_asc">Name (A–Z)</option>
-            <option value="name_desc">Name (Z–A)</option>
-            <option value="duration_asc">Shortest Duration</option>
-            <option value="duration_desc">Longest Duration</option>
-            <option value="recently_updated">Recently Updated</option>
+            <option value="name_asc">{t("services.sortNameAsc")}</option>
+            <option value="name_desc">{t("services.sortNameDesc")}</option>
+            <option value="duration_asc">{t("services.sortShortest")}</option>
+            <option value="duration_desc">{t("services.sortLongest")}</option>
+            <option value="recently_updated">
+              {t("services.sortRecentlyUpdated")}
+            </option>
           </select>
         </div>
       </div>
@@ -235,13 +246,14 @@ export function ServicesPage() {
           role="alert"
           className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
         >
-          {actionError ?? `Unable to load services: ${extractErrorMessage(error)}`}
+          {actionError ??
+            t("services.unableToLoad", { error: extractErrorMessage(error) })}
         </div>
       )}
 
       {isLoading ? (
         <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Loading services...
+          {t("services.loadingServices")}
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-10 text-center space-y-3">
@@ -250,37 +262,49 @@ export function ServicesPage() {
           </div>
           {debouncedSearch ? (
             <>
-              <h2 className="text-base font-medium">No matching services</h2>
+              <h2 className="text-base font-medium">
+                {t("services.noMatchingServices")}
+              </h2>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                No services matched &ldquo;{debouncedSearch}&rdquo; in this view.
+                {t("services.noMatchingServicesHint", {
+                  query: debouncedSearch,
+                })}
               </p>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setSearchInput("")}
               >
-                Clear Search
+                {t("common.clearSearch")}
               </Button>
             </>
           ) : filter === "active" ? (
             <>
-              <h2 className="text-base font-medium">No active services yet</h2>
+              <h2 className="text-base font-medium">
+                {t("services.noActiveServices")}
+              </h2>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                Add the services you offer so they can be selected when
-                scheduling appointments.
+                {t("services.noActiveServicesHint")}
               </p>
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus className="size-4" />
-                Add First Service
+                {t("services.addFirstService")}
               </Button>
             </>
           ) : (
             <>
               <h2 className="text-base font-medium">
-                No {filter} services
+                {t("services.noFilterServices", {
+                  filter:
+                    filter === "inactive"
+                      ? t("common.inactive").toLowerCase()
+                      : filter === "archived"
+                        ? t("common.archived").toLowerCase()
+                        : t("common.all").toLowerCase(),
+                })}
               </h2>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                Services in this state will appear here.
+                {t("services.noFilterServicesHint")}
               </p>
             </>
           )}
@@ -303,17 +327,17 @@ export function ServicesPage() {
                     {service.is_archived ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                         <Archive className="size-3" />
-                        Archived
+                        {t("common.archived")}
                       </span>
                     ) : service.is_active ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
                         <CheckCircle2 className="size-3 text-primary" />
-                        Active
+                        {t("common.active")}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                         <PauseCircle className="size-3" />
-                        Inactive
+                        {t("common.inactive")}
                       </span>
                     )}
                   </div>
@@ -331,7 +355,7 @@ export function ServicesPage() {
                     onClick={() => setEditingService(service)}
                   >
                     <Pencil className="size-3.5" />
-                    Edit
+                    {t("common.edit")}
                   </Button>
 
                   {service.is_archived ? (
@@ -343,7 +367,7 @@ export function ServicesPage() {
                         onClick={() => handleRestore(service)}
                       >
                         <ArchiveRestore className="size-3.5" />
-                        Restore
+                        {t("common.restore")}
                       </Button>
                       <Button
                         variant="destructive"
@@ -355,7 +379,7 @@ export function ServicesPage() {
                         }}
                       >
                         <Trash2 className="size-3.5" />
-                        Delete
+                        {t("common.delete")}
                       </Button>
                     </>
                   ) : (
@@ -371,12 +395,12 @@ export function ServicesPage() {
                         {service.is_active ? (
                           <>
                             <PauseCircle className="size-3.5" />
-                            Deactivate
+                            {t("services.deactivate")}
                           </>
                         ) : (
                           <>
                             <PlayCircle className="size-3.5" />
-                            Activate
+                            {t("services.activate")}
                           </>
                         )}
                       </Button>
@@ -387,7 +411,7 @@ export function ServicesPage() {
                         onClick={() => setConfirmArchive(service)}
                       >
                         <Archive className="size-3.5" />
-                        Archive
+                        {t("common.archive")}
                       </Button>
                     </>
                   )}
@@ -424,12 +448,10 @@ export function ServicesPage() {
         >
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg space-y-4">
             <h2 id="archive-service-title" className="text-lg font-semibold">
-              Archive &ldquo;{confirmArchive.name}&rdquo;?
+              {t("services.archiveDialogTitle", { name: confirmArchive.name })}
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Archiving removes this service from new appointment pickers while
-              keeping it intact in historical appointments. You can restore it
-              at any time.
+              {t("services.archiveDialogBody")}
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button
@@ -437,13 +459,15 @@ export function ServicesPage() {
                 onClick={() => setConfirmArchive(null)}
                 disabled={archiveService.isPending}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 onClick={handleConfirmArchive}
                 disabled={archiveService.isPending}
               >
-                {archiveService.isPending ? "Archiving..." : "Archive Service"}
+                {archiveService.isPending
+                  ? t("services.archiving")
+                  : t("services.archiveService")}
               </Button>
             </div>
           </div>
@@ -458,12 +482,10 @@ export function ServicesPage() {
         >
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg space-y-4">
             <h2 id="delete-service-title" className="text-lg font-semibold">
-              Permanently delete &ldquo;{confirmDelete.name}&rdquo;?
+              {t("services.deleteDialogTitle", { name: confirmDelete.name })}
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              This action cannot be undone. Archived services referenced by
-              existing appointments cannot be deleted in order to preserve
-              historical records.
+              {t("services.deleteDialogBody")}
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button
@@ -471,14 +493,16 @@ export function ServicesPage() {
                 onClick={() => setConfirmDelete(null)}
                 disabled={deleteService.isPending}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 variant="destructive"
                 onClick={handleConfirmDelete}
                 disabled={deleteService.isPending}
               >
-                {deleteService.isPending ? "Deleting..." : "Delete Permanently"}
+                {deleteService.isPending
+                  ? t("common.deleting")
+                  : t("clients.deletePermanently")}
               </Button>
             </div>
           </div>

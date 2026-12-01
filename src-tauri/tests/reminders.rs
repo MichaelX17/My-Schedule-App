@@ -494,3 +494,62 @@ async fn same_day_booking_does_not_schedule_past_one_day_before_reminder() {
     assert_eq!(upcoming.len(), 1);
     assert_eq!(upcoming[0].reminder_type, "one_hour_before");
 }
+
+#[tokio::test]
+async fn short_notice_appointment_within_one_hour_triggers_immediate_reminder_and_notification() {
+    let temp = TestDir::new("short_notice");
+    let (conn, client_id, service_id) = setup_reminder_fixture(&temp, "Europe/Madrid").await;
+    let pool = &conn.require_pool().expect("pool");
+
+    // Book an appointment starting 20 minutes from now (inside the 1-hour reminder window).
+    let soon_start = Utc::now() + Duration::minutes(20);
+    let start_local =
+        time::format_utc_in_timezone(&time::format_utc_iso(soon_start), "Europe/Madrid").unwrap();
+    let end_local = time::format_utc_in_timezone(
+        &time::format_utc_iso(soon_start + Duration::hours(1)),
+        "Europe/Madrid",
+    )
+    .unwrap();
+
+    appointment_service::create_appointment(
+        pool,
+        CreateAppointmentInput {
+            client_id: Some(client_id),
+            inline_client: None,
+            session_plan_id: None,
+            start_local,
+            end_local,
+            dst_disambiguation: None,
+            service_ids: vec![service_id],
+            notes: None,
+        },
+    )
+    .await
+    .expect("create short-notice appt");
+
+    // The one_hour_before reminder must be queued even though start is < 1 hour away.
+    let upcoming = reminder_service::list_upcoming_reminders(pool)
+        .await
+        .expect("list upcoming");
+    assert_eq!(upcoming.len(), 1);
+    assert_eq!(upcoming[0].reminder_type, "one_hour_before");
+
+    // An immediate scheduler tick delivers it once and creates an unread in-app notification.
+    let run1 = scheduler::process_scheduler_tick(pool, Utc::now(), &NoopNotificationSender)
+        .await
+        .expect("immediate tick");
+    assert_eq!(run1.timed_sent_count, 1);
+
+    let notifications = reminder_service::list_notifications(pool, false)
+        .await
+        .expect("list notifications");
+    assert_eq!(notifications.len(), 1);
+    assert_eq!(notifications[0].title, "Appointment Starting Soon");
+    assert!(!notifications[0].is_read);
+
+    // Repeating the tick never duplicates the notification.
+    let run2 = scheduler::process_scheduler_tick(pool, Utc::now(), &NoopNotificationSender)
+        .await
+        .expect("repeat tick");
+    assert_eq!(run2.timed_sent_count, 0);
+}

@@ -18,7 +18,10 @@ import { Button } from "@/components/ui/button";
 import { useClientsList } from "@/features/clients/hooks/useClients";
 import { useServicesList } from "@/features/services/hooks/useServices";
 import { formatDuration } from "@/features/services/validation";
+import { useTranslation } from "@/i18n";
+import { formatFriendlyTimeRange } from "@/lib/dateTimeFormat";
 import { extractErrorMessage } from "@/services/business";
+import { useThemeStore } from "@/stores/theme.store";
 import { AppointmentFormDialog } from "./components/AppointmentFormDialog";
 import {
   useAppointmentDetail,
@@ -31,8 +34,10 @@ import {
 } from "./hooks/useAppointments";
 
 export function AppointmentDetailPage() {
+  const { t, language } = useTranslation();
   const { appointmentId } = useParams<{ appointmentId: string }>();
   const navigate = useNavigate();
+  const use24Hour = useThemeStore((s) => s.timeFormat === "24h");
   const {
     data: appointment,
     isLoading,
@@ -61,7 +66,9 @@ export function AppointmentDetailPage() {
     return (
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl p-6 sm:p-8">
-          <p className="text-sm text-muted-foreground">Loading appointment...</p>
+          <p className="text-sm text-muted-foreground">
+            {t("appointments.loadingAppointment")}
+          </p>
         </div>
       </div>
     );
@@ -76,7 +83,7 @@ export function AppointmentDetailPage() {
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
-            Back to Appointments
+            {t("appointments.backToAppointments")}
           </Link>
           <div
             role="alert"
@@ -92,6 +99,14 @@ export function AppointmentDetailPage() {
   const isScheduled = appointment.status === "scheduled";
   const isMissed = appointment.status === "missed";
   const canTakeAction = isScheduled || isMissed;
+  const statusLabel =
+    appointment.status === "completed"
+      ? t("common.completed")
+      : appointment.status === "cancelled"
+        ? t("common.cancelled")
+        : appointment.status === "missed"
+          ? t("common.missed")
+          : t("common.scheduled");
 
   const openReschedule = () => {
     setActionError(null);
@@ -164,7 +179,7 @@ export function AppointmentDetailPage() {
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
-            Back to Appointments
+            {t("appointments.backToAppointments")}
           </Link>
 
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -174,7 +189,7 @@ export function AppointmentDetailPage() {
                   {appointment.client_name}
                 </h1>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
                     appointment.status === "missed"
                       ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                       : "bg-secondary text-secondary-foreground"
@@ -189,12 +204,15 @@ export function AppointmentDetailPage() {
                   ) : (
                     <Clock className="size-3.5" />
                   )}
-                  {appointment.status}
+                  {statusLabel}
                 </span>
               </div>
               <p className="text-sm text-muted-foreground">
-                {appointment.start_local.replace("T", " ")} –{" "}
-                {appointment.end_local.slice(11)} ({appointment.timezone})
+                {formatFriendlyTimeRange(
+                  appointment.start_local,
+                  appointment.end_local,
+                  { use24Hour, includeYear: true, language }
+                )}
               </p>
             </div>
 
@@ -208,12 +226,12 @@ export function AppointmentDetailPage() {
                       onClick={() => setEditOpen(true)}
                     >
                       <Pencil className="size-3.5" />
-                      Edit
+                      {t("common.edit")}
                     </Button>
                   )}
                   <Button variant="outline" size="sm" onClick={openReschedule}>
                     <CalendarClock className="size-3.5" />
-                    Reschedule
+                    {t("appointments.reschedule")}
                   </Button>
                   <Button
                     size="sm"
@@ -221,7 +239,7 @@ export function AppointmentDetailPage() {
                     onClick={handleComplete}
                   >
                     <CheckCircle2 className="size-3.5" />
-                    Mark Completed
+                    {t("appointments.markCompleted")}
                   </Button>
                   <Button
                     variant="outline"
@@ -229,7 +247,7 @@ export function AppointmentDetailPage() {
                     onClick={() => setConfirmCancelOpen(true)}
                   >
                     <XCircle className="size-3.5" />
-                    Cancel
+                    {t("common.cancel")}
                   </Button>
                 </>
               )}
@@ -242,7 +260,7 @@ export function AppointmentDetailPage() {
                 }}
               >
                 <Trash2 className="size-3.5" />
-                Delete
+                {t("common.delete")}
               </Button>
             </div>
           </div>
@@ -260,13 +278,15 @@ export function AppointmentDetailPage() {
       )}
 
       <section className="rounded-xl border border-border bg-card p-6 space-y-4">
-        <h2 className="text-base font-semibold">Appointment Details</h2>
+        <h2 className="text-base font-semibold">
+          {t("appointments.appointmentDetails")}
+        </h2>
 
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div className="space-y-1">
             <dt className="text-xs font-medium text-muted-foreground inline-flex items-center gap-1.5">
               <User className="size-3.5" />
-              Client
+              {t("common.client")}
             </dt>
             <dd>
               <Link
@@ -277,7 +297,7 @@ export function AppointmentDetailPage() {
               </Link>
               {appointment.client_is_archived && (
                 <span className="ml-2 text-xs text-muted-foreground">
-                  (Archived)
+                  ({t("common.archived")})
                 </span>
               )}
             </dd>
@@ -286,16 +306,17 @@ export function AppointmentDetailPage() {
           <div className="space-y-1">
             <dt className="text-xs font-medium text-muted-foreground inline-flex items-center gap-1.5">
               <FolderKanban className="size-3.5" />
-              Session Plan
+              {t("appointments.sessionPlanLabel")}
             </dt>
             <dd>
-              {appointment.session_plan_title ?? "Independent appointment"}
+              {appointment.session_plan_title ??
+                t("appointments.singleAppointment")}
             </dd>
           </div>
 
           <div className="sm:col-span-2 space-y-1">
             <dt className="text-xs font-medium text-muted-foreground">
-              Booked Services (Historical Snapshots)
+              {t("appointments.bookedServices")}
             </dt>
             <dd>
               <ul className="mt-1 space-y-1.5">
@@ -317,9 +338,11 @@ export function AppointmentDetailPage() {
           </div>
 
           <div className="sm:col-span-2 space-y-1">
-            <dt className="text-xs font-medium text-muted-foreground">Notes</dt>
+            <dt className="text-xs font-medium text-muted-foreground">
+              {t("common.notes")}
+            </dt>
             <dd className="whitespace-pre-wrap text-muted-foreground">
-              {appointment.notes ?? "No notes recorded."}
+              {appointment.notes ?? t("common.noNotes")}
             </dd>
           </div>
         </dl>
@@ -354,19 +377,19 @@ export function AppointmentDetailPage() {
             className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg space-y-4"
           >
             <h2 id="reschedule-title" className="text-lg font-semibold">
-              Reschedule Appointment
+              {t("appointments.rescheduleTitle")}
             </h2>
             <div className="space-y-3">
               <DateTimeLocalPicker
                 id="reschedule-start"
-                label={`New Start (${appointment.timezone})`}
+                label={t("appointments.newStartDateTime")}
                 value={rescheduleStart}
                 onChange={setRescheduleStart}
                 required
               />
               <DateTimeLocalPicker
                 id="reschedule-end"
-                label={`New End (${appointment.timezone})`}
+                label={t("appointments.newEndDateTime")}
                 value={rescheduleEnd}
                 onChange={setRescheduleEnd}
                 required
@@ -379,10 +402,12 @@ export function AppointmentDetailPage() {
                 onClick={() => setRescheduleOpen(false)}
                 disabled={rescheduleAppointment.isPending}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={rescheduleAppointment.isPending}>
-                {rescheduleAppointment.isPending ? "Saving..." : "Reschedule"}
+                {rescheduleAppointment.isPending
+                  ? t("common.saving")
+                  : t("appointments.reschedule")}
               </Button>
             </div>
           </form>
@@ -398,11 +423,10 @@ export function AppointmentDetailPage() {
         >
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg space-y-4">
             <h2 id="cancel-appt-title" className="text-lg font-semibold">
-              Cancel this appointment?
+              {t("appointments.cancelApptTitle")}
             </h2>
             <p className="text-sm text-muted-foreground">
-              Cancelled appointments remain in history and cannot be
-              rescheduled or marked completed.
+              {t("appointments.cancelApptBody")}
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <Button
@@ -410,7 +434,7 @@ export function AppointmentDetailPage() {
                 onClick={() => setConfirmCancelOpen(false)}
                 disabled={cancelAppointment.isPending}
               >
-                Keep Scheduled
+                {t("appointments.keepScheduled")}
               </Button>
               <Button
                 variant="destructive"
@@ -418,8 +442,8 @@ export function AppointmentDetailPage() {
                 disabled={cancelAppointment.isPending}
               >
                 {cancelAppointment.isPending
-                  ? "Cancelling..."
-                  : "Cancel Appointment"}
+                  ? t("appointments.cancelling")
+                  : t("appointments.cancelApptButton")}
               </Button>
             </div>
           </div>
@@ -435,21 +459,14 @@ export function AppointmentDetailPage() {
         >
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg space-y-4">
             <h2 id="delete-appt-title" className="text-lg font-semibold">
-              Permanently delete this appointment?
+              {t("appointments.permDeleteApptTitle")}
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              {appointment.session_plan_title ? (
-                <>
-                  This appointment belongs to session plan{" "}
-                  <span className="font-medium text-foreground">
-                    &ldquo;{appointment.session_plan_title}&rdquo;
-                  </span>
-                  . Deleting it will permanently remove this appointment and
-                  update the session plan to remove this session.
-                </>
-              ) : (
-                "This permanently deletes the appointment and its pending reminders. This action cannot be undone."
-              )}
+              {appointment.session_plan_title
+                ? t("appointments.permDeleteApptDetailPlanWarning", {
+                    plan: appointment.session_plan_title,
+                  })
+                : t("appointments.permDeleteApptBody")}
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <Button
@@ -457,7 +474,7 @@ export function AppointmentDetailPage() {
                 onClick={() => setConfirmDeleteOpen(false)}
                 disabled={deleteAppointment.isPending}
               >
-                Keep Appointment
+                {t("appointments.keepAppointment")}
               </Button>
               <Button
                 variant="destructive"
@@ -465,8 +482,8 @@ export function AppointmentDetailPage() {
                 disabled={deleteAppointment.isPending}
               >
                 {deleteAppointment.isPending
-                  ? "Deleting..."
-                  : "Delete Appointment"}
+                  ? t("common.deleting")
+                  : t("appointments.deleteApptButton")}
               </Button>
             </div>
           </div>

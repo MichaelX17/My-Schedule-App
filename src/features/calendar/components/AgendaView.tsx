@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { CalendarClock } from "lucide-react";
+import { useTranslation } from "@/i18n";
 import type { AppointmentDetail } from "@/services/appointments";
 import {
   enumerateDates,
@@ -23,6 +24,7 @@ export function AgendaView({
   appointments,
   onSelectDay,
 }: AgendaViewProps) {
+  const { t, language } = useTranslation();
   const groupedDays = useMemo(() => {
     const allDays = enumerateDates(rangeStartYmd, rangeEndYmd);
     return allDays
@@ -41,10 +43,10 @@ export function AgendaView({
       >
         <CalendarClock className="mx-auto size-8 text-muted-foreground/60 mb-2" />
         <p className="text-sm font-medium">
-          No appointments in this date range
+          {t("calendar.noAppointmentsRange")}
         </p>
         <p className="text-xs text-muted-foreground mt-1">
-          Move to another period or schedule a new appointment.
+          {t("calendar.noAppointmentsRangeHint")}
         </p>
       </section>
     );
@@ -53,7 +55,7 @@ export function AgendaView({
   return (
     <section aria-label="Agenda schedule" className="space-y-4">
       {groupedDays.map(({ dayYmd, appointments: dayAppts }) => {
-        const header = formatDayHeader(dayYmd);
+        const header = formatDayHeader(dayYmd, language);
         const isToday = dayYmd === todayYmd;
 
         return (
@@ -78,14 +80,16 @@ export function AgendaView({
                 </span>
                 {isToday && (
                   <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
-                    Today
+                    {t("common.today")}
                   </span>
                 )}
               </button>
 
               <span className="text-xs text-muted-foreground">
                 {dayAppts.length}{" "}
-                {dayAppts.length === 1 ? "session" : "sessions"}
+                {dayAppts.length === 1
+                  ? t("calendar.sessionSingular")
+                  : t("calendar.sessionPlural")}
               </span>
             </div>
 

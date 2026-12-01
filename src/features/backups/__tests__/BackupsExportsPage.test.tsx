@@ -101,9 +101,12 @@ describe("BackupsExportsPage", () => {
       await screen.findByText(sampleBackup.filename)
     ).toBeInTheDocument();
 
-    // Trigger JSON export and verify destination path feedback
+    // Expand Advanced Backup & Export Options and trigger JSON export
     await user.click(
-      screen.getByRole("button", { name: /Export Full JSON \(v1\)/i })
+      screen.getByRole("button", { name: /Advanced Backup & Export Options/i })
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Export Full Data \(JSON\)/i })
     );
     expect(
       await screen.findByText("/data/exports/my_schedule_export_20261124.json")
@@ -112,7 +115,7 @@ describe("BackupsExportsPage", () => {
     // Click Restore -> opens confirmation dialog without restoring yet
     await user.click(screen.getByRole("button", { name: /^Restore$/i }));
     expect(
-      screen.getByRole("dialog", { name: /Confirm Database Restore/i })
+      screen.getByRole("dialog", { name: /Restore this backup\?/i })
     ).toBeInTheDocument();
     expect(mockRestoreBackup).not.toHaveBeenCalled();
 
@@ -127,7 +130,7 @@ describe("BackupsExportsPage", () => {
       );
     });
     expect(
-      await screen.findByText(/Pre-restore safety backup saved as safety_1\.sqlite/i)
+      await screen.findByText(/safety backup of your previous data was saved as safety_1\.sqlite/i)
     ).toBeInTheDocument();
   });
 });

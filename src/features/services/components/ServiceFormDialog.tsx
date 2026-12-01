@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useTranslation } from "@/i18n";
 import { extractErrorMessage } from "@/services/business";
 import type { Service } from "@/services/serviceCatalog";
 import {
@@ -36,6 +37,7 @@ export function ServiceFormDialog({
   onClose,
   onSubmit,
 }: ServiceFormDialogProps) {
+  const { t } = useTranslation();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
@@ -108,7 +110,9 @@ export function ServiceFormDialog({
       <div className="w-full max-w-lg rounded-xl border border-border bg-card text-card-foreground shadow-lg overflow-hidden">
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <h2 id="service-dialog-title" className="text-lg font-semibold">
-            {mode === "create" ? "New Service" : "Edit Service"}
+            {mode === "create"
+              ? t("services.newServiceTitle")
+              : t("services.editServiceTitle")}
           </h2>
           <Button
             type="button"
@@ -116,7 +120,7 @@ export function ServiceFormDialog({
             size="icon"
             onClick={handleClose}
             disabled={isSubmitting}
-            aria-label="Close dialog"
+            aria-label={t("common.closeDialog")}
           >
             <X className="size-4" />
           </Button>
@@ -125,11 +129,12 @@ export function ServiceFormDialog({
         <form onSubmit={handleSubmit(handleFormSubmit)} className="p-6 space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="service-name">
-              Service Name <span className="text-destructive">*</span>
+              {t("services.serviceName")}{" "}
+              <span className="text-destructive">*</span>
             </Label>
             <Input
               id="service-name"
-              placeholder="e.g. Initial Consultation"
+              placeholder={t("services.serviceNamePlaceholder")}
               autoFocus
               aria-invalid={Boolean(errors.name)}
               {...register("name")}
@@ -143,7 +148,7 @@ export function ServiceFormDialog({
 
           <div className="space-y-2">
             <Label htmlFor="service-duration">
-              Default Duration (minutes){" "}
+              {t("services.defaultDuration")}{" "}
               <span className="text-destructive">*</span>
             </Label>
             <div className="flex flex-wrap gap-1.5">
@@ -183,11 +188,13 @@ export function ServiceFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="service-description">Description</Label>
+            <Label htmlFor="service-description">
+              {t("services.description")}
+            </Label>
             <textarea
               id="service-description"
               rows={3}
-              placeholder="Optional description of what this service includes"
+              placeholder={t("services.descriptionPlaceholder")}
               className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
               {...register("description")}
             />
@@ -214,14 +221,14 @@ export function ServiceFormDialog({
               onClick={handleClose}
               disabled={isSubmitting}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting
-                ? "Saving..."
+                ? t("common.saving")
                 : mode === "create"
-                  ? "Create Service"
-                  : "Save Changes"}
+                  ? t("services.createService")
+                  : t("common.saveChanges")}
             </Button>
           </div>
         </form>

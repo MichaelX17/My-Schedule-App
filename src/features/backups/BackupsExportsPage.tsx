@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Briefcase,
   CheckCircle2,
+  ChevronDown,
   DatabaseBackup,
   Download,
   FileJson,
@@ -16,6 +17,8 @@ import {
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useTranslation } from "@/i18n";
+import { formatFriendlyUtcTimestamp } from "@/lib/dateTimeFormat";
 import type {
   BackupMetadata,
   CsvEntity,
@@ -24,6 +27,7 @@ import type {
   SelectiveBackupScope,
 } from "@/services/backups";
 import { extractErrorMessage } from "@/services/business";
+import { useThemeStore } from "@/stores/theme.store";
 import {
   useBackupsList,
   useCreateManualBackup,
@@ -36,13 +40,6 @@ import {
   useValidateBackup,
 } from "./hooks/useBackups";
 
-const CSV_ENTITIES: { value: CsvEntity; label: string }[] = [
-  { value: "clients", label: "Clients CSV" },
-  { value: "services", label: "Services CSV" },
-  { value: "appointments", label: "Appointments CSV" },
-  { value: "appointment_services", label: "Appointment Services CSV" },
-];
-
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -50,48 +47,58 @@ function formatBytes(bytes: number): string {
 }
 
 function BackupTypeBadge({ type }: { type: BackupMetadata["backup_type"] }) {
+  const { t } = useTranslation();
   if (type === "automatic") {
     return (
       <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
-        Automatic
+        {t("backups.badgeAutomatic")}
       </span>
     );
   }
   if (type === "safety") {
     return (
       <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-        Safety
+        {t("backups.badgeSafety")}
       </span>
     );
   }
   return (
     <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-      Manual
+      {t("backups.badgeManual")}
     </span>
   );
 }
 
-function scopeLabel(scope: SelectiveBackupScope): string {
-  switch (scope) {
-    case "clients":
-      return "Clients";
-    case "services":
-      return "Services";
-    case "clients_and_services":
-      return "Clients & Services";
-  }
-}
-
-export function BackupsExportsPage() {
+export function BackupsExportsPanel() {
+  const { t, language } = useTranslation();
+  const use24Hour = useThemeStore((s) => s.timeFormat === "24h");
   const [customExportName, setCustomExportName] = useState("");
   const [lastExport, setLastExport] = useState<ExportResult | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<BackupMetadata | null>(
     null
   );
   const [selectiveRestoreTarget, setSelectiveRestoreTarget] =
     useState<SelectiveBackupMetadata | null>(null);
+
+  const simpleCsvEntities: { value: CsvEntity; label: string }[] = [
+    { value: "clients", label: t("backups.clientsCsv") },
+    { value: "services", label: t("backups.servicesCsv") },
+    { value: "appointments", label: t("backups.appointmentsCsv") },
+  ];
+
+  const scopeLabel = (scope: SelectiveBackupScope): string => {
+    switch (scope) {
+      case "clients":
+        return t("common.clients");
+      case "services":
+        return t("common.services");
+      case "clients_and_services":
+        return `${t("common.clients")} & ${t("common.services")}`;
+    }
+  };
 
   const {
     data: backups = [],
@@ -110,16 +117,18 @@ export function BackupsExportsPage() {
   const exportJson = useExportJson();
   const exportCsv = useExportCsv();
 
+  const latestBackup = backups[0] ?? null;
+
   const handleCreateSelectiveBackup = async (scope: SelectiveBackupScope) => {
     setErrorMessage(null);
     setStatusMessage(null);
     try {
       const meta = await createSelectiveBackup.mutateAsync({
         scope,
-        notes: `Selective ${scopeLabel(scope)} backup`,
+        notes: `${scopeLabel(scope)}`,
       });
       setStatusMessage(
-        `Selective ${scopeLabel(scope)} backup created: ${meta.filename} (${meta.clients_count} clients, ${meta.services_count} services).`
+        t("backups.backupSavedMsg", { size: formatBytes(meta.size_bytes) })
       );
     } catch (err) {
       setErrorMessage(extractErrorMessage(err));
@@ -136,7 +145,9 @@ export function BackupsExportsPage() {
       );
       setSelectiveRestoreTarget(null);
       setStatusMessage(
-        `Restored ${scopeLabel(res.scope)} from ${res.restored_filename} (${res.clients_restored} clients, ${res.services_restored} services). Safety backup: ${res.safety_backup.filename}.`
+        t("backups.backupRestoredMsg", {
+          filename: res.safety_backup.filename,
+        })
       );
     } catch (err) {
       setSelectiveRestoreTarget(null);
@@ -175,9 +186,9 @@ export function BackupsExportsPage() {
     setErrorMessage(null);
     setStatusMessage(null);
     try {
-      const meta = await createManualBackup.mutateAsync("Manual operator backup");
+      const meta = await createManualBackup.mutateAsync("Manual backup");
       setStatusMessage(
-        `Backup created and verified: ${meta.filename} (${formatBytes(meta.size_bytes)}).`
+        t("backups.backupSavedMsg", { size: formatBytes(meta.size_bytes) })
       );
     } catch (err) {
       setErrorMessage(extractErrorMessage(err));
@@ -193,7 +204,7 @@ export function BackupsExportsPage() {
         filename: item.filename,
       });
       if (result.valid) {
-        setStatusMessage(result.message);
+        setStatusMessage(t("backups.backupVerifiedMsg"));
       } else {
         setErrorMessage(result.message);
       }
@@ -213,7 +224,9 @@ export function BackupsExportsPage() {
       });
       setRestoreTarget(null);
       setStatusMessage(
-        `Restored ${res.restored_filename} successfully. Pre-restore safety backup saved as ${res.safety_backup.filename}.`
+        t("backups.backupRestoredMsg", {
+          filename: res.safety_backup.filename,
+        })
       );
     } catch (err) {
       setRestoreTarget(null);
@@ -224,25 +237,11 @@ export function BackupsExportsPage() {
   const busyExport = exportJson.isPending || exportCsv.isPending;
 
   return (
-    <PageLayout
-      maxWidth="5xl"
-      header={
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Backups &amp; Exports
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Export business data to versioned JSON or CSV files, and manage
-            SQLite-safe local backups and restores.
-          </p>
-        </div>
-      }
-    >
-
+    <div className="space-y-6">
       {statusMessage && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-3.5 text-sm text-foreground"
+          className="flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/8 p-3.5 text-sm text-foreground"
         >
           <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
           <span>{statusMessage}</span>
@@ -259,17 +258,62 @@ export function BackupsExportsPage() {
         </div>
       )}
 
-      {/* Exports Section */}
+      {/* Calm Hero Backup Card */}
       <section
-        aria-label="Data exports"
+        aria-label={t("backups.heroTitle")}
+        className="rounded-xl border border-emerald-500/35 bg-emerald-500/6 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
+        <div className="flex items-start gap-3">
+          <div className="size-10 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+            <ShieldCheck className="size-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-0.5">
+            <h2 className="text-base font-semibold text-foreground">
+              {t("backups.heroTitle")}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {latestBackup
+                ? t("backups.heroLastSaved", {
+                    date: formatFriendlyUtcTimestamp(
+                      latestBackup.created_at_utc,
+                      use24Hour,
+                      language
+                    ),
+                    count: backups.length,
+                    word:
+                      backups.length === 1
+                        ? t("backups.backupSingular")
+                        : t("backups.backupPlural"),
+                  })
+                : t("backups.heroEmpty")}
+            </p>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          disabled={createManualBackup.isPending}
+          onClick={handleCreateManualBackup}
+          className="shrink-0"
+        >
+          <DatabaseBackup className="size-4" />
+          {createManualBackup.isPending
+            ? t("backups.savingBackup")
+            : t("backups.backUpNow")}
+        </Button>
+      </section>
+
+      {/* Plain-English Spreadsheet Exports */}
+      <section
+        aria-label={t("backups.exportSpreadsheetTitle")}
         className="rounded-xl border border-border bg-card p-5 space-y-4"
       >
         <div className="space-y-1">
-          <h2 className="text-base font-semibold">Data Exports</h2>
+          <h2 className="text-base font-semibold">
+            {t("backups.exportSpreadsheetTitle")}
+          </h2>
           <p className="text-xs text-muted-foreground">
-            Files are written atomically to your managed{" "}
-            <code className="font-mono">data/exports/</code> folder with UTF-8
-            encoding and no internal secrets.
+            {t("backups.exportSpreadsheetHint")}
           </p>
         </div>
 
@@ -278,27 +322,18 @@ export function BackupsExportsPage() {
             htmlFor="export-filename"
             className="block text-xs font-medium text-muted-foreground mb-1"
           >
-            Optional custom filename (leave blank for timestamped default)
+            {t("backups.fileNameOptional")}
           </label>
           <Input
             id="export-filename"
             value={customExportName}
             onChange={(e) => setCustomExportName(e.target.value)}
-            placeholder="e.g. quarterly_snapshot"
+            placeholder={t("backups.fileNamePlaceholder")}
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            disabled={busyExport}
-            onClick={handleExportJson}
-          >
-            <FileJson className="size-4" />
-            Export Full JSON (v1)
-          </Button>
-
-          {CSV_ENTITIES.map((ent) => (
+          {simpleCsvEntities.map((ent) => (
             <Button
               key={ent.value}
               type="button"
@@ -320,12 +355,14 @@ export function BackupsExportsPage() {
             <div className="flex items-center gap-1.5 font-medium text-foreground">
               <Download className="size-3.5 text-primary" />
               <span>
-                Exported {lastExport.record_count} record(s) (
-                {formatBytes(lastExport.size_bytes)})
+                {t("backups.exportedRecords", {
+                  count: lastExport.record_count,
+                  size: formatBytes(lastExport.size_bytes),
+                })}
               </span>
             </div>
             <p className="text-muted-foreground break-all">
-              Saved to:{" "}
+              {t("backups.savedTo")}{" "}
               <code className="font-mono text-foreground">
                 {lastExport.file_path}
               </code>
@@ -334,174 +371,58 @@ export function BackupsExportsPage() {
         )}
       </section>
 
-      {/* Selective Backups (Clients, Services, Both) */}
+      {/* Saved Backups & Restore List */}
       <section
-        aria-label="Selective backups"
+        aria-label={t("backups.savedBackupsTitle")}
         className="rounded-xl border border-border bg-card overflow-hidden"
       >
-        <div className="flex flex-col gap-3 border-b border-border bg-muted/30 p-4">
-          <div className="space-y-0.5">
-            <h2 className="text-base font-semibold">
-              Selective Backups (Clients &amp; Services)
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Create SHA-256-verified backups of your Clients, your Services, or
-              both together. Restoring a selective backup safely upserts records
-              without deleting appointments.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={createSelectiveBackup.isPending}
-              onClick={() => void handleCreateSelectiveBackup("clients")}
-            >
-              <Users className="size-4" />
-              Backup Clients
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={createSelectiveBackup.isPending}
-              onClick={() => void handleCreateSelectiveBackup("services")}
-            >
-              <Briefcase className="size-4" />
-              Backup Services
-            </Button>
-            <Button
-              type="button"
-              disabled={createSelectiveBackup.isPending}
-              onClick={() =>
-                void handleCreateSelectiveBackup("clients_and_services")
-              }
-            >
-              <Layers className="size-4" />
-              Backup Clients &amp; Services
-            </Button>
-          </div>
-        </div>
-
-        {loadingSelective ? (
-          <div className="p-6 text-center text-sm text-muted-foreground">
-            Loading selective backups...
-          </div>
-        ) : selectiveBackups.length === 0 ? (
-          <div className="p-6 text-center text-sm text-muted-foreground">
-            No selective backups yet. Use the buttons above to back up Clients,
-            Services, or both.
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {selectiveBackups.map((item) => (
-              <div
-                key={item.filename}
-                className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium font-mono truncate">
-                      {item.filename}
-                    </span>
-                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                      {scopeLabel(item.scope)}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {item.scope !== "services"
-                        ? `${item.clients_count} client(s)`
-                        : ""}
-                      {item.scope === "clients_and_services" ? " · " : ""}
-                      {item.scope !== "clients"
-                        ? `${item.services_count} service(s)`
-                        : ""}{" "}
-                      · {formatBytes(item.size_bytes)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Created{" "}
-                    {item.created_at_utc.replace("T", " ").slice(0, 19)} UTC
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={restoreSelectiveBackup.isPending}
-                  onClick={() => setSelectiveRestoreTarget(item)}
-                >
-                  <RotateCcw className="size-3.5" />
-                  Restore
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Backups & Restore Section */}
-      <section
-        aria-label="Database backups"
-        className="rounded-xl border border-border bg-card overflow-hidden"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border bg-muted/30 p-4">
-          <div className="space-y-0.5">
-            <h2 className="text-base font-semibold">SQLite Database Backups</h2>
-            <p className="text-xs text-muted-foreground">
-              Snapshots use SQLite <code className="font-mono">VACUUM INTO</code>{" "}
-              and integrity verification. Automatic daily backups retain the
-              latest 30 snapshots by default.
-            </p>
-          </div>
-
-          <Button
-            type="button"
-            disabled={createManualBackup.isPending}
-            onClick={handleCreateManualBackup}
-          >
-            <DatabaseBackup className="size-4" />
-            {createManualBackup.isPending
-              ? "Creating Backup..."
-              : "Create Manual Backup"}
-          </Button>
+        <div className="border-b border-border bg-muted/30 px-5 py-3.5">
+          <h2 className="text-base font-semibold">
+            {t("backups.savedBackupsTitle")}
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {t("backups.savedBackupsHint")}
+          </p>
         </div>
 
         {isError ? (
           <div role="alert" className="p-4 text-sm text-destructive">
-            Unable to list backups: {extractErrorMessage(error)}
+            {extractErrorMessage(error)}
           </div>
         ) : isLoading ? (
           <div className="p-8 text-center text-sm text-muted-foreground">
-            Loading backups...
+            {t("backups.loadingBackups")}
           </div>
         ) : backups.length === 0 ? (
           <div className="p-10 text-center text-sm text-muted-foreground">
-            No backups found yet. Create a manual backup above.
+            {t("backups.noBackupsYet")}
           </div>
         ) : (
           <div className="divide-y divide-border">
             {backups.map((item) => (
               <div
                 key={`${item.backup_type}-${item.filename}`}
-                className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4"
+                className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-5 py-3.5"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium font-mono truncate">
-                      {item.filename}
+                    <span className="text-sm font-medium text-foreground">
+                      {formatFriendlyUtcTimestamp(
+                        item.created_at_utc,
+                        use24Hour,
+                        language
+                      )}
                     </span>
                     <BackupTypeBadge type={item.backup_type} />
-                    <span className="text-[11px] text-muted-foreground">
-                      Schema v{item.schema_version} · App v{item.app_version} ·{" "}
+                    <span className="text-xs text-muted-foreground">
                       {formatBytes(item.size_bytes)}
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {item.created_at_utc
-                      ? `Created ${item.created_at_utc.replace("T", " ").slice(0, 19)} UTC`
-                      : "Timestamp unavailable"}
-                    {item.notes ? ` · ${item.notes}` : ""}
+                  <p className="text-xs text-muted-foreground truncate">
+                    {item.notes ? `${item.notes} · ` : ""}
+                    <span className="font-mono text-[11px]">
+                      {item.filename}
+                    </span>
                   </p>
                 </div>
 
@@ -514,7 +435,7 @@ export function BackupsExportsPage() {
                     onClick={() => void handleValidateBackup(item)}
                   >
                     <ShieldCheck className="size-3.5" />
-                    Validate
+                    {t("backups.verify")}
                   </Button>
                   <Button
                     type="button"
@@ -524,11 +445,169 @@ export function BackupsExportsPage() {
                     onClick={() => setRestoreTarget(item)}
                   >
                     <RotateCcw className="size-3.5" />
-                    Restore
+                    {t("common.restore")}
                   </Button>
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </section>
+
+      {/* Collapsible Advanced Backup & Export Tools */}
+      <section
+        aria-label={t("backups.advancedTitle")}
+        className="rounded-xl border border-border bg-card overflow-hidden"
+      >
+        <button
+          type="button"
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-accent/40 transition-colors cursor-pointer"
+        >
+          <div>
+            <h2 className="text-sm font-semibold">
+              {t("backups.advancedTitle")}
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {t("backups.advancedHint")}
+            </p>
+          </div>
+          <ChevronDown
+            className={`size-4 text-muted-foreground shrink-0 transition-transform ${
+              showAdvanced ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {showAdvanced && (
+          <div className="border-t border-border p-5 space-y-6">
+            {/* Full JSON & Join CSV */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {t("backups.completeExports")}
+              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busyExport}
+                  onClick={handleExportJson}
+                >
+                  <FileJson className="size-4" />
+                  {t("backups.exportFullJson")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busyExport}
+                  onClick={() => void handleExportCsv("appointment_services")}
+                >
+                  <FileSpreadsheet className="size-4" />
+                  {t("backups.appointmentServicesCsv")}
+                </Button>
+              </div>
+            </div>
+
+            {/* Selective Backups */}
+            <div className="space-y-3 border-t border-border pt-5">
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-semibold">
+                  {t("backups.partialBackupsTitle")}
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  {t("backups.partialBackupsHint")}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={createSelectiveBackup.isPending}
+                  onClick={() => void handleCreateSelectiveBackup("clients")}
+                >
+                  <Users className="size-3.5" />
+                  {t("backups.backUpClients")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={createSelectiveBackup.isPending}
+                  onClick={() => void handleCreateSelectiveBackup("services")}
+                >
+                  <Briefcase className="size-3.5" />
+                  {t("backups.backUpServices")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={createSelectiveBackup.isPending}
+                  onClick={() =>
+                    void handleCreateSelectiveBackup("clients_and_services")
+                  }
+                >
+                  <Layers className="size-3.5" />
+                  {t("backups.backUpBoth")}
+                </Button>
+              </div>
+
+              {loadingSelective ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("backups.loadingPartialBackups")}
+                </p>
+              ) : selectiveBackups.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("backups.noPartialBackups")}
+                </p>
+              ) : (
+                <div className="rounded-lg border border-border divide-y divide-border overflow-hidden">
+                  {selectiveBackups.map((item) => (
+                    <div
+                      key={item.filename}
+                      className="flex flex-col md:flex-row md:items-center justify-between gap-2 p-3"
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-medium text-foreground">
+                            {formatFriendlyUtcTimestamp(
+                              item.created_at_utc,
+                              use24Hour,
+                              language
+                            )}
+                          </span>
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                            {scopeLabel(item.scope)}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {formatBytes(item.size_bytes)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-mono text-muted-foreground truncate">
+                          {item.filename}
+                        </p>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        disabled={restoreSelectiveBackup.isPending}
+                        onClick={() => setSelectiveRestoreTarget(item)}
+                      >
+                        <RotateCcw className="size-3.5" />
+                        {t("common.restore")}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </section>
@@ -541,37 +620,30 @@ export function BackupsExportsPage() {
           aria-labelledby="selective-restore-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-lg space-y-4">
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="size-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <h2
                   id="selective-restore-dialog-title"
                   className="text-base font-semibold"
                 >
-                  Confirm Selective Restore (
-                  {scopeLabel(selectiveRestoreTarget.scope)})
+                  {t("backups.restorePartialTitle", {
+                    scope: scopeLabel(selectiveRestoreTarget.scope),
+                  })}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  Restoring{" "}
-                  <code className="font-mono text-xs text-foreground">
-                    {selectiveRestoreTarget.filename}
-                  </code>{" "}
-                  will upsert{" "}
-                  {selectiveRestoreTarget.scope !== "services"
-                    ? `${selectiveRestoreTarget.clients_count} client(s)`
-                    : ""}
-                  {selectiveRestoreTarget.scope === "clients_and_services"
-                    ? " and "
-                    : ""}
-                  {selectiveRestoreTarget.scope !== "clients"
-                    ? `${selectiveRestoreTarget.services_count} service(s)`
-                    : ""}
-                  . Existing appointments will be preserved.
+                  {t("backups.restorePartialBody", {
+                    items: scopeLabel(selectiveRestoreTarget.scope),
+                    date: formatFriendlyUtcTimestamp(
+                      selectiveRestoreTarget.created_at_utc,
+                      use24Hour,
+                      language
+                    ),
+                  })}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  A verified pre-restore <strong>safety backup</strong> will be
-                  created automatically first.
+                  {t("backups.restorePartialSafety")}
                 </p>
               </div>
             </div>
@@ -583,7 +655,7 @@ export function BackupsExportsPage() {
                 disabled={restoreSelectiveBackup.isPending}
                 onClick={() => setSelectiveRestoreTarget(null)}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 type="button"
@@ -592,8 +664,8 @@ export function BackupsExportsPage() {
                 onClick={handleConfirmSelectiveRestore}
               >
                 {restoreSelectiveBackup.isPending
-                  ? "Restoring..."
-                  : "Yes, Restore Selective Backup"}
+                  ? t("backups.restoring")
+                  : t("backups.yesRestorePartial")}
               </Button>
             </div>
           </div>
@@ -608,27 +680,27 @@ export function BackupsExportsPage() {
           aria-labelledby="restore-dialog-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
         >
-          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-lg space-y-4">
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-xl space-y-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="size-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <h2
                   id="restore-dialog-title"
                   className="text-base font-semibold"
                 >
-                  Confirm Database Restore
+                  {t("backups.restoreDialogTitle")}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                  Restoring{" "}
-                  <code className="font-mono text-xs text-foreground">
-                    {restoreTarget.filename}
-                  </code>{" "}
-                  will replace your current active database.
+                  {t("backups.restoreDialogBody", {
+                    date: formatFriendlyUtcTimestamp(
+                      restoreTarget.created_at_utc,
+                      use24Hour,
+                      language
+                    ),
+                  })}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  A verified pre-restore <strong>safety backup</strong> of your
-                  current database will be created automatically before any data
-                  is replaced.
+                  {t("backups.restoreDialogSafety")}
                 </p>
               </div>
             </div>
@@ -640,7 +712,7 @@ export function BackupsExportsPage() {
                 disabled={restoreBackup.isPending}
                 onClick={() => setRestoreTarget(null)}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 type="button"
@@ -649,13 +721,34 @@ export function BackupsExportsPage() {
                 onClick={handleConfirmRestore}
               >
                 {restoreBackup.isPending
-                  ? "Restoring..."
-                  : "Yes, Restore Backup"}
+                  ? t("backups.restoring")
+                  : t("backups.yesRestoreBackup")}
               </Button>
             </div>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+export function BackupsExportsPage() {
+  const { t } = useTranslation();
+  return (
+    <PageLayout
+      maxWidth="5xl"
+      header={
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t("backups.title")}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t("backups.subtitle")}
+          </p>
+        </div>
+      }
+    >
+      <BackupsExportsPanel />
     </PageLayout>
   );
 }

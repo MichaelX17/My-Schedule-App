@@ -13,6 +13,7 @@ import {
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useTranslation } from "@/i18n";
 import { extractErrorMessage } from "@/services/business";
 import type { ClientArchiveFilter, ClientSortBy } from "@/services/clients";
 import { ClientFormDialog } from "./components/ClientFormDialog";
@@ -21,13 +22,17 @@ import type { normalizeClientFormInput } from "./validation";
 
 const PAGE_SIZE = 25;
 
-const FILTER_TABS: { value: ClientArchiveFilter; label: string }[] = [
-  { value: "active", label: "Active" },
-  { value: "archived", label: "Archived" },
-  { value: "all", label: "All" },
+const FILTER_TABS = [
+  { value: "active" as ClientArchiveFilter, labelKey: "common.active" as const },
+  {
+    value: "archived" as ClientArchiveFilter,
+    labelKey: "common.archived" as const,
+  },
+  { value: "all" as ClientArchiveFilter, labelKey: "common.all" as const },
 ];
 
 export function ClientsPage() {
+  const { t } = useTranslation();
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filter, setFilter] = useState<ClientArchiveFilter>("active");
@@ -81,15 +86,16 @@ export function ClientsPage() {
       header={
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {t("clients.title")}
+            </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Manage client contact profiles and general notes. Archived clients
-              retain their historical records.
+              {t("clients.subtitle")}
             </p>
           </div>
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="size-4" />
-            New Client
+            {t("clients.newClient")}
           </Button>
         </div>
       }
@@ -122,7 +128,7 @@ export function ClientsPage() {
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <span>{tab.label}</span>
+                <span>{t(tab.labelKey)}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] ${
                     isSelected
@@ -143,8 +149,8 @@ export function ClientsPage() {
             <Input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search name, phone, email, or notes..."
-              aria-label="Search clients"
+              placeholder={t("clients.searchPlaceholder")}
+              aria-label={t("clients.searchPlaceholder")}
               className="pl-8"
             />
           </div>
@@ -155,10 +161,12 @@ export function ClientsPage() {
             onChange={(e) => handleSortChange(e.target.value as ClientSortBy)}
             className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <option value="name_asc">Name (A–Z)</option>
-            <option value="name_desc">Name (Z–A)</option>
-            <option value="recently_updated">Recently Updated</option>
-            <option value="newest">Newest First</option>
+            <option value="name_asc">{t("clients.sortNameAsc")}</option>
+            <option value="name_desc">{t("clients.sortNameDesc")}</option>
+            <option value="recently_updated">
+              {t("clients.sortRecentlyUpdated")}
+            </option>
+            <option value="newest">{t("clients.sortNewest")}</option>
           </select>
         </div>
       </div>
@@ -168,13 +176,13 @@ export function ClientsPage() {
           role="alert"
           className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive"
         >
-          Unable to load clients: {extractErrorMessage(error)}
+          {t("clients.unableToLoad", { error: extractErrorMessage(error) })}
         </div>
       )}
 
       {isLoading ? (
         <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          Loading clients...
+          {t("clients.loadingClients")}
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-xl border border-border bg-card p-10 text-center space-y-3">
@@ -183,36 +191,40 @@ export function ClientsPage() {
           </div>
           {debouncedSearch ? (
             <>
-              <h2 className="text-base font-medium">No matching clients</h2>
+              <h2 className="text-base font-medium">
+                {t("clients.noMatchingClients")}
+              </h2>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                No clients matched &ldquo;{debouncedSearch}&rdquo; in this view.
+                {t("clients.noMatchingClientsHint", { query: debouncedSearch })}
               </p>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setSearchInput("")}
               >
-                Clear Search
+                {t("common.clearSearch")}
               </Button>
             </>
           ) : filter === "archived" ? (
             <>
-              <h2 className="text-base font-medium">No archived clients</h2>
+              <h2 className="text-base font-medium">
+                {t("clients.noArchivedClients")}
+              </h2>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                Clients you archive will appear here and remain available in
-                historical records.
+                {t("clients.noArchivedClientsHint")}
               </p>
             </>
           ) : (
             <>
-              <h2 className="text-base font-medium">No clients yet</h2>
+              <h2 className="text-base font-medium">
+                {t("clients.noClientsYet")}
+              </h2>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                Add your first client to keep contact details and general notes
-                organized locally.
+                {t("clients.noClientsYetHint")}
               </p>
               <Button size="sm" onClick={() => setCreateOpen(true)}>
                 <Plus className="size-4" />
-                Add First Client
+                {t("clients.addFirstClient")}
               </Button>
             </>
           )}
@@ -234,7 +246,7 @@ export function ClientsPage() {
                       {client.is_archived && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
                           <Archive className="size-3" />
-                          Archived
+                          {t("common.archived")}
                         </span>
                       )}
                     </div>
@@ -252,12 +264,12 @@ export function ClientsPage() {
                         </span>
                       )}
                       {!client.phone && !client.email && (
-                        <span>No contact details recorded</span>
+                        <span>{t("clients.noContactDetails")}</span>
                       )}
                     </div>
                   </div>
                   <span className="text-xs text-muted-foreground shrink-0">
-                    View details →
+                    {t("clients.viewDetails")}
                   </span>
                 </Link>
               </li>
@@ -267,8 +279,11 @@ export function ClientsPage() {
           {total > PAGE_SIZE && (
             <div className="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-muted-foreground">
               <span>
-                Showing {page * PAGE_SIZE + 1}–
-                {Math.min((page + 1) * PAGE_SIZE, total)} of {total}
+                {t("common.showingRange", {
+                  from: page * PAGE_SIZE + 1,
+                  to: Math.min((page + 1) * PAGE_SIZE, total),
+                  total,
+                })}
               </span>
               <div className="flex items-center gap-1.5">
                 <Button
@@ -278,10 +293,10 @@ export function ClientsPage() {
                   onClick={() => setPage((p) => Math.max(0, p - 1))}
                 >
                   <ChevronLeft className="size-3.5" />
-                  Previous
+                  {t("common.previous")}
                 </Button>
                 <span className="px-2">
-                  Page {page + 1} of {totalPages}
+                  {t("common.pageOf", { page: page + 1, total: totalPages })}
                 </span>
                 <Button
                   variant="outline"
@@ -289,7 +304,7 @@ export function ClientsPage() {
                   disabled={page + 1 >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
-                  Next
+                  {t("common.next")}
                   <ChevronRight className="size-3.5" />
                 </Button>
               </div>

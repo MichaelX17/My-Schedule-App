@@ -6,6 +6,7 @@ import {
   Building2,
   Check,
   Clock,
+  Globe,
   ImagePlus,
   MapPin,
   Trash2,
@@ -13,6 +14,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LANGUAGE_OPTIONS, useTranslation } from "@/i18n";
+import { formatFriendlyTimezone } from "@/lib/dateTimeFormat";
 import {
   detectBrowserTimezone,
   getAvailableTimezones,
@@ -57,13 +60,8 @@ interface OnboardingWizardProps {
   detectedTimezone: string;
 }
 
-const STEPS = [
-  { id: 0, title: "Business Identity", icon: Building2 },
-  { id: 1, title: "Location & Contact", icon: MapPin },
-  { id: 2, title: "Timezone & Finish", icon: Clock },
-] as const;
-
 export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
+  const { t, language, setLanguage } = useTranslation();
   const defaultTz = detectedTimezone || detectBrowserTimezone();
   const [step, setStep] = useState(0);
   const [logoBytes, setLogoBytes] = useState<number[] | null>(null);
@@ -74,6 +72,12 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const createProfile = useCreateBusinessProfile();
+
+  const steps = [
+    { id: 0, title: t("onboarding.stepIdentity"), icon: Building2 },
+    { id: 1, title: t("onboarding.stepContact"), icon: MapPin },
+    { id: 2, title: t("onboarding.stepTimezone"), icon: Clock },
+  ] as const;
 
   const {
     control,
@@ -122,13 +126,13 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
     if (!file) return;
 
     if (!ALLOWED_LOGO_TYPES.includes(file.type)) {
-      setLogoError("Please choose a PNG, JPEG, or WebP image.");
+      setLogoError(t("onboarding.logoTypeError"));
       event.target.value = "";
       return;
     }
 
     if (file.size === 0 || file.size > MAX_LOGO_BYTES) {
-      setLogoError("Logo image must be smaller than 2 MB.");
+      setLogoError(t("onboarding.logoSizeError"));
       event.target.value = "";
       return;
     }
@@ -215,29 +219,59 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
     <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 sm:p-8">
       <div className="w-full max-w-2xl rounded-xl border border-border bg-card text-card-foreground shadow-sm overflow-hidden">
         <div className="border-b border-border px-6 py-5 sm:px-8">
-          <div className="flex items-center gap-3.5">
-            <img
-              src="/app-logo.png"
-              alt="My Schedule App"
-              className="size-11 rounded-xl object-cover shadow-xs shrink-0"
-            />
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                First-Run Setup
-              </p>
-              <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">
-                Welcome to My Schedule App
-              </h1>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <img
+                src="/app-logo.png"
+                alt="My Schedule App"
+                className="size-11 rounded-xl object-cover shadow-xs shrink-0"
+              />
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  {t("onboarding.firstRunSetup")}
+                </p>
+                <h1 className="mt-0.5 text-2xl font-semibold tracking-tight">
+                  {t("onboarding.welcomeTitle")}
+                </h1>
+              </div>
+            </div>
+
+            <div
+              role="group"
+              aria-label={t("onboarding.languageLabel")}
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-0.5 shrink-0"
+            >
+              <Globe
+                className="size-3.5 text-muted-foreground ml-2 mr-0.5"
+                aria-hidden="true"
+              />
+              {LANGUAGE_OPTIONS.map((opt) => {
+                const active = language === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setLanguage(opt.value)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {opt.nativeLabel}
+                  </button>
+                );
+              })}
             </div>
           </div>
+
           <p className="mt-2.5 text-sm text-muted-foreground">
-            Set up your local business profile. Only your business name and
-            timezone are required — everything else can be skipped or updated
-            later in Settings.
+            {t("onboarding.welcomeSubtitle")}
           </p>
 
           <nav aria-label="Setup steps" className="mt-5 flex items-center gap-2">
-            {STEPS.map((s, idx) => {
+            {steps.map((s, idx) => {
               const Icon = s.icon;
               const isActive = idx === step;
               const isDone = idx < step;
@@ -269,11 +303,12 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
             <div className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="business-name">
-                  Business Name <span className="text-destructive">*</span>
+                  {t("onboarding.businessName")}{" "}
+                  <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="business-name"
-                  placeholder="e.g. Studio Norte"
+                  placeholder={t("onboarding.businessNamePlaceholder")}
                   autoFocus
                   aria-invalid={Boolean(errors.name)}
                   {...register("name")}
@@ -287,9 +322,9 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
 
               <div className="space-y-2">
                 <Label htmlFor="business-logo">
-                  Business Logo{" "}
+                  {t("onboarding.businessLogo")}{" "}
                   <span className="text-xs font-normal text-muted-foreground">
-                    (Optional)
+                    {t("common.optional")}
                   </span>
                 </Label>
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 rounded-lg border border-dashed border-border p-4 bg-muted/30">
@@ -307,8 +342,7 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
 
                   <div className="flex-1 space-y-2">
                     <p className="text-xs text-muted-foreground">
-                      PNG, JPEG, or WebP up to 2 MB. Copied safely into local
-                      application storage.
+                      {t("onboarding.logoHint")}
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       <input
@@ -325,7 +359,9 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
                         size="sm"
                         onClick={() => fileInputRef.current?.click()}
                       >
-                        {logoPreviewUrl ? "Change Logo" : "Choose Image"}
+                        {logoPreviewUrl
+                          ? t("onboarding.changeLogo")
+                          : t("onboarding.chooseImage")}
                       </Button>
                       {logoPreviewUrl && (
                         <Button
@@ -335,7 +371,7 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
                           onClick={handleClearLogo}
                         >
                           <Trash2 className="size-3.5" />
-                          Remove
+                          {t("common.remove")}
                         </Button>
                       )}
                     </div>
@@ -355,10 +391,10 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-medium">
-                    Location &amp; Contact Details
+                    {t("onboarding.contactHeading")}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    All fields on this step are optional.
+                    {t("onboarding.contactSubheading")}
                   </p>
                 </div>
                 <Button
@@ -367,54 +403,44 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
                   size="sm"
                   onClick={handleSkipContactStep}
                 >
-                  Skip for now
+                  {t("onboarding.skipForNow")}
                 </Button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2 space-y-1.5">
-                  <Label htmlFor="address">Street Address</Label>
+                  <Label htmlFor="address">{t("onboarding.streetAddress")}</Label>
                   <Input
                     id="address"
-                    placeholder="123 Main Street"
+                    placeholder={t("onboarding.streetAddressPlaceholder")}
                     {...register("address")}
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="city">City</Label>
+                  <Label htmlFor="city">{t("onboarding.city")}</Label>
                   <Input id="city" placeholder="Madrid" {...register("city")} />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="region">State / Region</Label>
-                  <Input
-                    id="region"
-                    placeholder="Community of Madrid"
-                    {...register("region")}
-                  />
+                  <Label htmlFor="region">{t("onboarding.region")}</Label>
+                  <Input id="region" {...register("region")} />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="postal_code">Postal Code</Label>
-                  <Input
-                    id="postal_code"
-                    placeholder="28001"
-                    {...register("postal_code")}
-                  />
+                  <Label htmlFor="postal_code">
+                    {t("onboarding.postalCode")}
+                  </Label>
+                  <Input id="postal_code" {...register("postal_code")} />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="country">Country</Label>
-                  <Input
-                    id="country"
-                    placeholder="Spain"
-                    {...register("country")}
-                  />
+                  <Label htmlFor="country">{t("onboarding.country")}</Label>
+                  <Input id="country" {...register("country")} />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="phone">Phone</Label>
+                  <Label htmlFor="phone">{t("onboarding.phone")}</Label>
                   <Input
                     id="phone"
                     placeholder="+34 600 000 000"
@@ -423,7 +449,7 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="email">{t("onboarding.email")}</Label>
                   <Input
                     id="email"
                     type="email"
@@ -439,7 +465,7 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
                 </div>
 
                 <div className="sm:col-span-2 space-y-1.5">
-                  <Label htmlFor="website">Website</Label>
+                  <Label htmlFor="website">{t("onboarding.website")}</Label>
                   <Input
                     id="website"
                     placeholder="https://example.com"
@@ -454,33 +480,33 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
             <div className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="timezone-filter">
-                  Business Timezone <span className="text-destructive">*</span>
+                  {t("onboarding.timezoneLabel")}{" "}
+                  <span className="text-destructive">*</span>
                 </Label>
                 <p className="text-xs text-muted-foreground">
-                  Detected from your computer:{" "}
-                  <span className="font-mono font-medium text-foreground">
-                    {defaultTz}
+                  {t("onboarding.timezoneDetected")}{" "}
+                  <span className="font-medium text-foreground">
+                    {formatFriendlyTimezone(defaultTz)}
                   </span>
-                  . All calendar days, reminders, and reports use this IANA
-                  timezone.
+                  . {t("onboarding.timezoneHelp")}
                 </p>
 
                 <Input
                   id="timezone-filter"
-                  placeholder="Filter timezones (e.g. Madrid, New_York, UTC)..."
+                  placeholder={t("onboarding.timezoneSearchPlaceholder")}
                   value={tzFilter}
                   onChange={(e) => setTzFilter(e.target.value)}
                 />
 
                 <select
                   id="timezone"
-                  aria-label="Business Timezone"
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={t("onboarding.timezoneLabel")}
+                  className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm text-foreground shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   {...register("timezone")}
                 >
                   {filteredTimezones.map((tz) => (
                     <option key={tz} value={tz}>
-                      {tz}
+                      {formatFriendlyTimezone(tz)}
                     </option>
                   ))}
                 </select>
@@ -493,21 +519,42 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
 
               <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-1.5 text-sm">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Summary
+                  {t("onboarding.summaryTitle")}
                 </p>
                 <p>
-                  <span className="text-muted-foreground">Business:</span>{" "}
+                  <span className="text-muted-foreground">
+                    {t("onboarding.summaryBusiness")}
+                  </span>{" "}
                   <span className="font-medium">
                     {watchedName?.trim() || "—"}
                   </span>
                 </p>
                 <p>
-                  <span className="text-muted-foreground">Timezone:</span>{" "}
-                  <span className="font-mono text-xs">{watchedTimezone}</span>
+                  <span className="text-muted-foreground">
+                    {t("onboarding.summaryLanguage")}
+                  </span>{" "}
+                  <span className="font-medium">
+                    {LANGUAGE_OPTIONS.find((l) => l.value === language)
+                      ?.nativeLabel ?? "English"}
+                  </span>
                 </p>
                 <p>
-                  <span className="text-muted-foreground">Logo:</span>{" "}
-                  <span>{logoBytes ? "Included" : "Skipped"}</span>
+                  <span className="text-muted-foreground">
+                    {t("onboarding.summaryTimezone")}
+                  </span>{" "}
+                  <span className="font-medium text-xs">
+                    {formatFriendlyTimezone(watchedTimezone)}
+                  </span>
+                </p>
+                <p>
+                  <span className="text-muted-foreground">
+                    {t("onboarding.summaryLogo")}
+                  </span>{" "}
+                  <span>
+                    {logoBytes
+                      ? t("onboarding.included")
+                      : t("onboarding.skipped")}
+                  </span>
                 </p>
               </div>
             </div>
@@ -531,19 +578,21 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
                   onClick={() => setStep((prev) => prev - 1)}
                   disabled={createProfile.isPending}
                 >
-                  Back
+                  {t("common.back")}
                 </Button>
               )}
             </div>
 
             <div className="flex items-center gap-2">
-              {step < STEPS.length - 1 ? (
+              {step < steps.length - 1 ? (
                 <Button type="button" onClick={handleNextStep}>
-                  Continue
+                  {t("common.continue")}
                 </Button>
               ) : (
                 <Button type="submit" disabled={createProfile.isPending}>
-                  {createProfile.isPending ? "Saving..." : "Complete Setup"}
+                  {createProfile.isPending
+                    ? t("common.saving")
+                    : t("onboarding.completeSetup")}
                 </Button>
               )}
             </div>

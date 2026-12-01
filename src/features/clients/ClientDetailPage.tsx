@@ -16,7 +16,10 @@ import {
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
 import { useAppointmentsList } from "@/features/appointments/hooks/useAppointments";
+import { useTranslation } from "@/i18n";
+import { formatFriendlyTimeRange } from "@/lib/dateTimeFormat";
 import { extractErrorMessage } from "@/services/business";
+import { useThemeStore } from "@/stores/theme.store";
 import { ClientFormDialog } from "./components/ClientFormDialog";
 import {
   useArchiveClient,
@@ -28,8 +31,10 @@ import {
 import type { normalizeClientFormInput } from "./validation";
 
 export function ClientDetailPage() {
+  const { t, language } = useTranslation();
   const { clientId } = useParams<{ clientId: string }>();
   const navigate = useNavigate();
+  const use24Hour = useThemeStore((s) => s.timeFormat === "24h");
   const { data: client, isLoading, isError, error } = useClientDetail(clientId);
   const { data: clientAppointments = [], isLoading: loadingHistory } =
     useAppointmentsList({ client_id: clientId ?? null });
@@ -87,7 +92,9 @@ export function ClientDetailPage() {
     return (
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl p-6 sm:p-8">
-          <p className="text-sm text-muted-foreground">Loading client...</p>
+          <p className="text-sm text-muted-foreground">
+            {t("clients.loadingClient")}
+          </p>
         </div>
       </div>
     );
@@ -102,7 +109,7 @@ export function ClientDetailPage() {
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
-            Back to Clients
+            {t("clients.backToClients")}
           </Link>
           <div
             role="alert"
@@ -116,6 +123,7 @@ export function ClientDetailPage() {
   }
 
   const isTogglingArchive = archiveClient.isPending || restoreClient.isPending;
+  const dateLocale = language === "es" ? "es-ES" : "en-US";
 
   return (
     <PageLayout
@@ -127,7 +135,7 @@ export function ClientDetailPage() {
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />
-            Back to Clients
+            {t("clients.backToClients")}
           </Link>
 
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -139,18 +147,24 @@ export function ClientDetailPage() {
                 {client.is_archived ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
                     <Archive className="size-3.5" />
-                    Archived
+                    {t("common.archived")}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
                     <CheckCircle2 className="size-3.5 text-primary" />
-                    Active
+                    {t("common.active")}
                   </span>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Created {new Date(client.created_at).toLocaleDateString()} ·
-                Last updated {new Date(client.updated_at).toLocaleDateString()}
+                {t("common.createdUpdated", {
+                  created: new Date(client.created_at).toLocaleDateString(
+                    dateLocale
+                  ),
+                  updated: new Date(client.updated_at).toLocaleDateString(
+                    dateLocale
+                  ),
+                })}
               </p>
             </div>
 
@@ -161,7 +175,7 @@ export function ClientDetailPage() {
                 onClick={() => setEditOpen(true)}
               >
                 <Pencil className="size-3.5" />
-                Edit
+                {t("common.edit")}
               </Button>
               {client.is_archived ? (
                 <>
@@ -174,7 +188,7 @@ export function ClientDetailPage() {
                     }}
                   >
                     <ArchiveRestore className="size-3.5" />
-                    Restore Client
+                    {t("clients.restoreClient")}
                   </Button>
                   <Button
                     variant="destructive"
@@ -185,7 +199,7 @@ export function ClientDetailPage() {
                     }}
                   >
                     <Trash2 className="size-3.5" />
-                    Delete Permanently
+                    {t("clients.deletePermanently")}
                   </Button>
                 </>
               ) : (
@@ -198,7 +212,7 @@ export function ClientDetailPage() {
                   }}
                 >
                   <Archive className="size-3.5" />
-                  Archive Client
+                  {t("clients.archiveClient")}
                 </Button>
               )}
             </div>
@@ -217,40 +231,42 @@ export function ClientDetailPage() {
       )}
 
       <section className="rounded-xl border border-border bg-card p-6 space-y-4">
-        <h2 className="text-base font-semibold">Contact &amp; Notes</h2>
+        <h2 className="text-base font-semibold">
+          {t("clients.contactAndNotes")}
+        </h2>
 
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div className="space-y-1">
             <dt className="text-xs font-medium text-muted-foreground inline-flex items-center gap-1.5">
               <Phone className="size-3.5" />
-              Phone
+              {t("onboarding.phone")}
             </dt>
-            <dd>{client.phone ?? "Not provided"}</dd>
+            <dd>{client.phone ?? t("common.notProvided")}</dd>
           </div>
 
           <div className="space-y-1">
             <dt className="text-xs font-medium text-muted-foreground inline-flex items-center gap-1.5">
               <Mail className="size-3.5" />
-              Email
+              {t("onboarding.email")}
             </dt>
-            <dd>{client.email ?? "Not provided"}</dd>
+            <dd>{client.email ?? t("common.notProvided")}</dd>
           </div>
 
           <div className="sm:col-span-2 space-y-1">
             <dt className="text-xs font-medium text-muted-foreground inline-flex items-center gap-1.5">
               <MapPin className="size-3.5" />
-              Address
+              {t("clients.address")}
             </dt>
-            <dd>{client.address ?? "Not provided"}</dd>
+            <dd>{client.address ?? t("common.notProvided")}</dd>
           </div>
 
           <div className="sm:col-span-2 space-y-1">
             <dt className="text-xs font-medium text-muted-foreground inline-flex items-center gap-1.5">
               <StickyNote className="size-3.5" />
-              General Notes
+              {t("clients.generalNotes")}
             </dt>
             <dd className="whitespace-pre-wrap text-muted-foreground">
-              {client.notes ?? "No notes recorded."}
+              {client.notes ?? t("common.noNotes")}
             </dd>
           </div>
         </dl>
@@ -261,23 +277,29 @@ export function ClientDetailPage() {
           <div className="flex items-center gap-2">
             <Calendar className="size-4 text-muted-foreground" />
             <h2 className="text-base font-semibold">
-              Appointment History ({clientAppointments.length})
+              {t("clients.appointmentHistory", {
+                count: clientAppointments.length,
+              })}
             </h2>
           </div>
           <Link to="/appointments">
             <Button variant="outline" size="sm">
-              Manage Appointments
+              {t("clients.manageAppointments")}
             </Button>
           </Link>
         </div>
 
         {loadingHistory ? (
-          <p className="text-xs text-muted-foreground">Loading history...</p>
+          <p className="text-xs text-muted-foreground">
+            {t("clients.loadingHistory")}
+          </p>
         ) : clientAppointments.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-center space-y-1">
-            <p className="text-sm font-medium">No appointments recorded yet</p>
+            <p className="text-sm font-medium">
+              {t("clients.noAppointmentsRecorded")}
+            </p>
             <p className="text-xs text-muted-foreground">
-              Appointments scheduled for this client will appear here.
+              {t("clients.noAppointmentsRecordedHint")}
             </p>
           </div>
         ) : (
@@ -290,8 +312,11 @@ export function ClientDetailPage() {
                 >
                   <div className="space-y-0.5">
                     <p className="text-sm font-medium">
-                      {appt.start_local.replace("T", " ")} –{" "}
-                      {appt.end_local.slice(11)} ({appt.timezone})
+                      {formatFriendlyTimeRange(
+                        appt.start_local,
+                        appt.end_local,
+                        { use24Hour, includeYear: true, language }
+                      )}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {appt.services
@@ -299,8 +324,14 @@ export function ClientDetailPage() {
                         .join(", ")}
                     </p>
                   </div>
-                  <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium capitalize text-secondary-foreground self-start sm:self-center">
-                    {appt.status}
+                  <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground self-start sm:self-center">
+                    {appt.status === "completed"
+                      ? t("common.completed")
+                      : appt.status === "cancelled"
+                        ? t("common.cancelled")
+                        : appt.status === "missed"
+                          ? t("common.missed")
+                          : t("common.scheduled")}
                   </span>
                 </Link>
               </li>
@@ -328,13 +359,13 @@ export function ClientDetailPage() {
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg space-y-4">
             <h2 id="archive-confirm-title" className="text-lg font-semibold">
               {confirmArchiveAction === "archive"
-                ? "Archive this client?"
-                : "Restore this client?"}
+                ? t("clients.archiveDialogTitle")
+                : t("clients.restoreDialogTitle")}
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
               {confirmArchiveAction === "archive"
-                ? "Archiving hides this client from the default active list and future new-appointment pickers, while keeping all historical records intact. You can restore this client at any time."
-                : "Restoring moves this client back to the active list so they can be selected for new appointments again."}
+                ? t("clients.archiveDialogBody")
+                : t("clients.restoreDialogBody")}
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button
@@ -342,17 +373,17 @@ export function ClientDetailPage() {
                 onClick={() => setConfirmArchiveAction(null)}
                 disabled={isTogglingArchive}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 onClick={handleConfirmArchiveToggle}
                 disabled={isTogglingArchive}
               >
                 {isTogglingArchive
-                  ? "Updating..."
+                  ? t("common.updating")
                   : confirmArchiveAction === "archive"
-                    ? "Archive Client"
-                    : "Restore Client"}
+                    ? t("clients.archiveClient")
+                    : t("clients.restoreClient")}
               </Button>
             </div>
           </div>
@@ -367,12 +398,10 @@ export function ClientDetailPage() {
         >
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg space-y-4">
             <h2 id="delete-client-title" className="text-lg font-semibold">
-              Permanently delete &ldquo;{client.full_name}&rdquo;?
+              {t("clients.deleteDialogTitle", { name: client.full_name })}
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              This action cannot be undone. Archived clients with existing
-              appointments or session plans cannot be deleted in order to
-              preserve schedule history.
+              {t("clients.deleteDialogBody")}
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <Button
@@ -380,14 +409,16 @@ export function ClientDetailPage() {
                 onClick={() => setConfirmDeleteOpen(false)}
                 disabled={deleteClient.isPending}
               >
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 variant="destructive"
                 onClick={handleConfirmDelete}
                 disabled={deleteClient.isPending}
               >
-                {deleteClient.isPending ? "Deleting..." : "Delete Permanently"}
+                {deleteClient.isPending
+                  ? t("common.deleting")
+                  : t("clients.deletePermanently")}
               </Button>
             </div>
           </div>

@@ -10,6 +10,8 @@ const mockGetSettings = vi.fn<() => Promise<AppSettings>>();
 const mockUpdateSettings = vi.fn<
   (input: UpdateAppSettingsInput) => Promise<AppSettings>
 >();
+const mockGetAutostart = vi.fn<() => Promise<boolean>>();
+const mockSetAutostart = vi.fn<(enabled: boolean) => Promise<boolean>>();
 const mockUpdateProfile = vi.fn();
 
 vi.mock("@/services/tauri", () => ({
@@ -52,6 +54,8 @@ vi.mock("@/services/settings", async () => {
     getAppSettings: () => mockGetSettings(),
     updateAppSettings: (input: UpdateAppSettingsInput) =>
       mockUpdateSettings(input),
+    getAutostartEnabled: () => mockGetAutostart(),
+    setAutostartEnabled: (enabled: boolean) => mockSetAutostart(enabled),
   };
 });
 
@@ -121,6 +125,8 @@ describe("SettingsPage", () => {
   beforeEach(() => {
     mockGetSettings.mockReset();
     mockUpdateSettings.mockReset();
+    mockGetAutostart.mockReset();
+    mockSetAutostart.mockReset();
     mockUpdateProfile.mockReset();
 
     mockGetSettings.mockResolvedValue(defaultSettings);
@@ -128,6 +134,8 @@ describe("SettingsPage", () => {
       ...defaultSettings,
       ...patch,
     }));
+    mockGetAutostart.mockResolvedValue(false);
+    mockSetAutostart.mockImplementation(async (enabled) => enabled);
     mockUpdateProfile.mockResolvedValue({});
   });
 
@@ -135,20 +143,31 @@ describe("SettingsPage", () => {
     const user = userEvent.setup();
     renderSettings();
 
-    // Storage path is hidden by default until explicitly revealed
-    expect(
-      await screen.findByText(/Portable \(adjacent data folder/i)
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText("/portable/MySchedule/data")
-    ).not.toBeInTheDocument();
+    // 1. Business tab: changing timezone requires explicit confirmation dialog
+    await user.selectOptions(
+      screen.getByLabelText(/Business Time Zone/i),
+      "America/New_York"
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Save Business Details/i })
+    );
 
-    await user.click(screen.getByRole("button", { name: /Reveal Path/i }));
     expect(
-      screen.getByText("/portable/MySchedule/data")
+      screen.getByRole("dialog", { name: /Change Business Time Zone\?/i })
     ).toBeInTheDocument();
+    expect(mockUpdateProfile).not.toHaveBeenCalled();
 
-    // Switch theme to Dark and accent to Emerald
+    await user.click(
+      screen.getByRole("button", { name: /Confirm Time Zone Change/i })
+    );
+    await waitFor(() => {
+      expect(mockUpdateProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ timezone: "America/New_York" })
+      );
+    });
+
+    // 2. Appearance tab: switch theme to Dark and accent to Emerald
+    await user.click(screen.getByRole("tab", { name: /Appearance/i }));
     await user.click(screen.getByRole("button", { name: "Dark" }));
     await waitFor(() => {
       expect(mockUpdateSettings).toHaveBeenCalledWith({ theme_mode: "dark" });
@@ -161,27 +180,28 @@ describe("SettingsPage", () => {
       });
     });
 
-    // Changing timezone requires explicit confirmation dialog
-    await user.selectOptions(
-      screen.getByLabelText(/Business Timezone/i),
-      "America/New_York"
-    );
-    await user.click(
-      screen.getByRole("button", { name: /Save Business Details/i })
-    );
-
+    // 3. Advanced tab: storage path is hidden by default until explicitly revealed
+    await user.click(screen.getByRole("tab", { name: /Advanced/i }));
     expect(
-      screen.getByRole("dialog", { name: /Confirm Business Timezone Change/i })
+      await screen.findByText(/Portable \(saved in a folder beside the app\)/i)
     ).toBeInTheDocument();
-    expect(mockUpdateProfile).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("/portable/MySchedule/data")
+    ).not.toBeInTheDocument();
 
-    await user.click(
-      screen.getByRole("button", { name: /Confirm Timezone Change/i })
-    );
+    await user.click(screen.getByRole("button", { name: /Reveal Path/i }));
+    expect(
+      screen.getByText("/portable/MySchedule/data")
+    ).toBeInTheDocument();
+
+    // 4. Reminders tab: toggle Start with your computer
+    await user.click(screen.getByRole("tab", { name: /Reminders/i }));
+    const autostartSwitch = await screen.findByRole("switch", {
+      name: /Start with your computer/i,
+    });
+    await user.click(autostartSwitch);
     await waitFor(() => {
-      expect(mockUpdateProfile).toHaveBeenCalledWith(
-        expect.objectContaining({ timezone: "America/New_York" })
-      );
+      expect(mockSetAutostart).toHaveBeenCalledWith(true);
     });
   });
 });

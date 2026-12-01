@@ -45,3 +45,11 @@ export async function updateAppSettings(
 ): Promise<AppSettings> {
   return invokeCommand<AppSettings>("update_app_settings", { input });
 }
+
+export async function getAutostartEnabled(): Promise<boolean> {
+  return invokeCommand<boolean>("get_autostart_enabled");
+}
+
+export async function setAutostartEnabled(enabled: boolean): Promise<boolean> {
+  return invokeCommand<boolean>("set_autostart_enabled", { enabled });
+}

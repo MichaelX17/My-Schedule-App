@@ -90,27 +90,29 @@ pub async fn on_appointment_changed_tx(
         .await?;
     }
 
+    // Always schedule the 1-hour-before reminder for any future appointment.
+    // If the appointment is booked within the 1-hour window (`one_hour_due <= now_utc`),
+    // it remains due immediately (`scheduled_for_utc <= now_utc < expires_at_utc`) so
+    // short-notice bookings still alert the operator instead of being silently skipped.
     let one_hour_due = time::compute_one_hour_before_utc(start_utc);
-    if one_hour_due > now_utc {
-        let one_hour_iso = time::format_utc_iso(one_hour_due);
-        let one_hour_key = format!(
-            "{}:{}:{}",
-            ReminderType::OneHourBefore.as_str(),
-            appointment_id,
-            one_hour_iso
-        );
-        reminder_repo::upsert_pending_reminder_tx(
-            tx,
-            &Uuid::new_v4().to_string(),
-            appointment_id,
-            ReminderType::OneHourBefore.as_str(),
-            &one_hour_iso,
-            &expires_iso,
-            &one_hour_key,
-            &now_iso,
-        )
-        .await?;
-    }
+    let one_hour_iso = time::format_utc_iso(one_hour_due);
+    let one_hour_key = format!(
+        "{}:{}:{}",
+        ReminderType::OneHourBefore.as_str(),
+        appointment_id,
+        one_hour_iso
+    );
+    reminder_repo::upsert_pending_reminder_tx(
+        tx,
+        &Uuid::new_v4().to_string(),
+        appointment_id,
+        ReminderType::OneHourBefore.as_str(),
+        &one_hour_iso,
+        &expires_iso,
+        &one_hour_key,
+        &now_iso,
+    )
+    .await?;
 
     Ok(())
 }
@@ -164,6 +166,7 @@ fn build_timed_notification_content(
     client_name: &str,
     start_local: &str,
     services_summary: &str,
+    minutes_until_start: i64,
 ) -> (String, String) {
     let time_part = format_local_time_short(start_local);
     let date_part = start_local.get(0..10).unwrap_or(start_local);
@@ -172,6 +175,11 @@ fn build_timed_notification_content(
         (
             "Appointment Tomorrow".to_string(),
             format!("{client_name} — {date_part} at {time_part} ({services_summary})"),
+        )
+    } else if minutes_until_start < 45 {
+        (
+            "Appointment Starting Soon".to_string(),
+            format!("{client_name} — today at {time_part} ({services_summary})"),
         )
     } else {
         (
@@ -213,11 +221,15 @@ pub async fn process_scheduler_tick(
         }
         let services_summary = summarize_services(pool, &row.appointment_id).await?;
         let start_local = time::format_utc_in_timezone(&row.appointment_start_utc, &business_tz)?;
+        let minutes_until_start = time::parse_utc_iso(&row.appointment_start_utc)
+            .map(|start_dt| (start_dt - now_utc).num_minutes())
+            .unwrap_or(60);
         let (title, body) = build_timed_notification_content(
             &row.reminder_type,
             &row.client_name,
             &start_local,
             &services_summary,
+            minutes_until_start,
         );
 
         let notif_id = Uuid::new_v4().to_string();

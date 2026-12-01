@@ -189,7 +189,7 @@ describe("CalendarPage", () => {
     renderCalendar("/calendar?view=agenda&date=2026-06-17");
 
     const apptLink = await screen.findByRole("link", {
-      name: /10:00–11:00, Elena Vance, Initial Consultation, status Scheduled/i,
+      name: /10:00 AM – 11:00 AM, Elena Vance, Initial Consultation, status Scheduled/i,
     });
     await user.click(apptLink);
 

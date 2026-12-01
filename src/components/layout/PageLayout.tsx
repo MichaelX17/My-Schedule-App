@@ -31,7 +31,7 @@ export function PageLayout({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      <header className="shrink-0 bg-background z-10 shadow-[0_1px_0_rgb(128_128_128/0.14)]">
+      <header className="shrink-0 bg-card/85 backdrop-blur-xs border-b border-border z-10">
         <div
           className={`mx-auto w-full ${widthClass} px-4 sm:px-6 lg:px-8 py-4 sm:py-5`}
         >

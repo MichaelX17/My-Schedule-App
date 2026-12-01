@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Bell, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useTranslation } from "@/i18n";
 import {
   useDismissNotification,
   useMarkNotificationRead,
@@ -8,6 +9,7 @@ import {
 } from "../hooks/useReminders";
 
 export function NotificationToastBanner() {
+  const { t } = useTranslation();
   const { data: notifications = [] } = useNotificationsList(false);
   const markRead = useMarkNotificationRead();
   const dismiss = useDismissNotification();
@@ -34,7 +36,7 @@ export function NotificationToastBanner() {
                 to="/reminders"
                 className="ml-2 text-xs font-medium text-primary hover:underline"
               >
-                +{unread.length - 1} more
+                {t("reminders.moreCount", { count: unread.length - 1 })}
               </Link>
             )}
           </div>
@@ -46,7 +48,7 @@ export function NotificationToastBanner() {
               to={`/appointments/${latest.appointment_id}`}
               className="inline-flex h-7 items-center justify-center rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-accent hover:text-accent-foreground transition-colors"
             >
-              View
+              {t("reminders.view")}
             </Link>
           )}
           <Button
@@ -58,7 +60,7 @@ export function NotificationToastBanner() {
             onClick={() => void markRead.mutateAsync(latest.id)}
           >
             <Check className="size-3.5" />
-            Read
+            {t("reminders.read")}
           </Button>
           <Button
             type="button"
