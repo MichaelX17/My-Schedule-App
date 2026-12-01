@@ -21,7 +21,7 @@ use tauri::async_runtime::JoinHandle;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
-use tauri_plugin_autostart::MacosLauncher;
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartManagerExt};
 use tracing_subscriber::EnvFilter;
 
 /// CLI flag passed by the OS autostart entry so the app launches quietly in the system tray.
@@ -276,6 +276,15 @@ pub fn run() {
                     false
                 }
             };
+
+            // If OS autostart is already enabled, refresh its executable path in case the
+            // binary filename changed after a self-update (e.g. Linux AppImage v0.1.0 -> v0.1.1)
+            // or the portable folder was moved.
+            if matches!(app.autolaunch().is_enabled(), Ok(true)) {
+                if let Err(err) = app.autolaunch().enable() {
+                    tracing::warn!(error = %err, "Failed to refresh OS autostart executable path");
+                }
+            }
 
             let launched_via_autostart = is_autostart_launch(std::env::args());
             if launched_via_autostart && tray_ready {

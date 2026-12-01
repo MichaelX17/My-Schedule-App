@@ -604,7 +604,11 @@ pub async fn stage_verified_update_bytes(
         return Err(AppError::Io(err));
     }
 
-    let (script_name, script_body) = platform::build_update_apply_script(platform_key, filename);
+    let (script_name, script_body) = platform::build_update_apply_script_with_version(
+        platform_key,
+        filename,
+        Some(&manifest.version),
+    );
     let apply_script_path = platform::safe_join_child(&version_dir, script_name)?;
     fs::write(&apply_script_path, script_body)?;
 

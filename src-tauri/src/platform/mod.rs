@@ -67,21 +67,92 @@ pub fn send_os_notification(
     }
 }
 
+/// Normalizes an explicit version string or extracts a SemVer token from an artifact filename
+/// (e.g. `"MyScheduleApp-v0.1.1-linux-x86_64.AppImage"` -> `Some("0.1.1")`).
+pub fn resolve_target_version(
+    artifact_filename: &str,
+    explicit_version: Option<&str>,
+) -> Option<String> {
+    if let Some(version) = explicit_version {
+        let trimmed = version.trim().trim_start_matches(['v', 'V']);
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+
+    let bytes = artifact_filename.as_bytes();
+    for i in 0..bytes.len() {
+        if !bytes[i].is_ascii_digit() {
+            continue;
+        }
+        let valid_boundary = if i == 0 {
+            true
+        } else {
+            let prev = bytes[i - 1];
+            if !prev.is_ascii_alphanumeric() {
+                true
+            } else if prev == b'v' || prev == b'V' {
+                i == 1 || !bytes[i - 2].is_ascii_alphanumeric()
+            } else {
+                false
+            }
+        };
+        if !valid_boundary {
+            continue;
+        }
+
+        let mut idx = i;
+        let mut dot_count = 0;
+        let mut seg_len = 0;
+        while idx < bytes.len() {
+            let b = bytes[idx];
+            if b.is_ascii_digit() {
+                seg_len += 1;
+                idx += 1;
+            } else if b == b'.' && dot_count < 2 && seg_len > 0 {
+                dot_count += 1;
+                seg_len = 0;
+                idx += 1;
+            } else {
+                break;
+            }
+        }
+        if dot_count == 2 && seg_len > 0 {
+            let end_boundary = idx == bytes.len() || matches!(bytes[idx], b'.' | b'-' | b'_');
+            if end_boundary {
+                return Some(artifact_filename[i..idx].to_string());
+            }
+        }
+    }
+
+    None
+}
+
 /// Returns `(script_filename, script_contents)` for the requested `platform_key`,
 /// delegating to `platform::windows::updater` or `platform::linux::updater`.
 pub fn build_update_apply_script(
     platform_key: &str,
     artifact_filename: &str,
 ) -> (&'static str, String) {
+    build_update_apply_script_with_version(platform_key, artifact_filename, None)
+}
+
+/// Returns `(script_filename, script_contents)` for the requested `platform_key` and explicit
+/// target release version, delegating to `platform::windows::updater` or `platform::linux::updater`.
+pub fn build_update_apply_script_with_version(
+    platform_key: &str,
+    artifact_filename: &str,
+    target_version: Option<&str>,
+) -> (&'static str, String) {
     if platform_key.starts_with("windows-") {
         (
             windows::updater::APPLY_SCRIPT_FILENAME,
-            windows::updater::build_apply_script(artifact_filename),
+            windows::updater::build_apply_script_with_version(artifact_filename, target_version),
         )
     } else {
         (
             linux::updater::APPLY_SCRIPT_FILENAME,
-            linux::updater::build_apply_script(artifact_filename),
+            linux::updater::build_apply_script_with_version(artifact_filename, target_version),
         )
     }
 }

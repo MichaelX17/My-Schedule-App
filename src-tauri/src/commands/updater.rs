@@ -40,6 +40,8 @@ pub async fn apply_staged_update(
     apply_script_path: String,
 ) -> AppResult<()> {
     updater::apply_staged_update(&state.storage.paths, Path::new(&apply_script_path))?;
+    // Close SQLite cleanly before terminating so WAL/handles are released prior to relaunch.
+    state.db.close().await;
     app.exit(0);
     Ok(())
 }

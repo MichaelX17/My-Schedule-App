@@ -340,3 +340,229 @@ fn release_tool_manifest_and_signature_verify_with_rust_updater() {
     updater::verify_artifact_sha256(windows_bytes, &windows.sha256)
         .expect("windows sha256 matches");
 }
+
+#[test]
+fn windows_verbatim_path_normalization_and_version_extraction() {
+    use my_schedule_app_lib::platform::windows::updater::normalize_windows_path;
+
+    assert_eq!(
+        normalize_windows_path(Path::new(r"\\?\C:\Apps\MyScheduleApp\apply-update.ps1")),
+        PathBuf::from(r"C:\Apps\MyScheduleApp\apply-update.ps1")
+    );
+    assert_eq!(
+        normalize_windows_path(Path::new(r"\\?\UNC\server\share\apply-update.ps1")),
+        PathBuf::from(r"\\server\share\apply-update.ps1")
+    );
+    assert_eq!(
+        normalize_windows_path(Path::new(r"C:\Apps\MyScheduleApp\apply-update.ps1")),
+        PathBuf::from(r"C:\Apps\MyScheduleApp\apply-update.ps1")
+    );
+
+    assert_eq!(
+        platform::resolve_target_version("MyScheduleApp-v0.1.1-linux-x86_64.AppImage", None)
+            .as_deref(),
+        Some("0.1.1")
+    );
+    assert_eq!(
+        platform::resolve_target_version(
+            "MyScheduleApp-v0.1.1-windows-x64-portable.zip",
+            Some("v0.1.1")
+        )
+        .as_deref(),
+        Some("0.1.1")
+    );
+    assert_eq!(
+        platform::resolve_target_version("MyScheduleApp.AppImage", None),
+        None
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn windows_apply_update_script_extracts_zip_handles_verbatim_paths_and_renames_versioned_exe() {
+    let temp = TestDir::new("win_ps1_exec");
+    let app_dir = temp.path().join("My Schedule App [Portable]");
+    let data_dir = app_dir.join("data");
+    let staged_dir = data_dir.join("updates").join("staged").join("v0.1.1");
+    let zip_source_dir = temp.path().join("zip_src");
+    fs::create_dir_all(&staged_dir).expect("create staged dir");
+    fs::create_dir_all(&zip_source_dir).expect("create zip source dir");
+
+    let target_exe = app_dir.join("MyScheduleApp.exe");
+    let user_db = data_dir.join("database.sqlite");
+    fs::write(&target_exe, b"OLD_WINDOWS_EXE_V0_1_0").expect("write old exe");
+    fs::write(&user_db, b"USER_DB_MUST_SURVIVE").expect("write user db");
+
+    // Build a real portable ZIP containing the updated MyScheduleApp.exe + PORTABLE_README.txt
+    fs::write(
+        zip_source_dir.join("MyScheduleApp.exe"),
+        b"NEW_WINDOWS_EXE_V0_1_1",
+    )
+    .expect("write new exe");
+    fs::write(
+        zip_source_dir.join("PORTABLE_README.txt"),
+        b"My Schedule App v0.1.1 README",
+    )
+    .expect("write new readme");
+
+    let zip_filename = "MyScheduleApp-v0.1.1-windows-x64-portable.zip";
+    let zip_path = staged_dir.join(zip_filename);
+    let zip_status = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "$ProgressPreference='SilentlyContinue'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory($env:TEST_ZIP_SRC, $env:TEST_ZIP_DST)",
+        ])
+        .env("TEST_ZIP_SRC", &zip_source_dir)
+        .env("TEST_ZIP_DST", &zip_path)
+        .status()
+        .expect("create test zip");
+    assert!(zip_status.success(), "failed to create test zip");
+
+    // Write generated apply-update.ps1
+    let (script_name, script_body) = platform::build_update_apply_script_with_version(
+        "windows-x86_64",
+        zip_filename,
+        Some("0.1.1"),
+    );
+    let script_path = staged_dir.join(script_name);
+    fs::write(&script_path, script_body).expect("write apply-update.ps1");
+
+    // 1. Run script passing a verbatim \\?\ canonicalized path (exact failure mode before fix)
+    let canon_script = fs::canonicalize(&script_path).expect("canonicalize script");
+    let output = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-File",
+        ])
+        .arg(&canon_script)
+        .arg("-AppDir")
+        .arg(&app_dir)
+        .arg("-TargetExe")
+        .arg(&target_exe)
+        .arg("-NoLaunch")
+        .output()
+        .expect("execute apply-update.ps1");
+
+    assert!(
+        output.status.success(),
+        "apply-update.ps1 failed (status={:?}): stdout={}, stderr={}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(fs::read(&target_exe).unwrap(), b"NEW_WINDOWS_EXE_V0_1_1");
+    assert_eq!(
+        fs::read(app_dir.join("PORTABLE_README.txt")).unwrap(),
+        b"My Schedule App v0.1.1 README"
+    );
+    assert_eq!(fs::read(&user_db).unwrap(), b"USER_DB_MUST_SURVIVE");
+    assert!(!app_dir.join("MyScheduleApp.exe.rollback_bak").exists());
+    assert!(!staged_dir.join("extracted").exists());
+
+    // 2. Also verify versioned .exe filename is renamed from v0.1.0 -> v0.1.1
+    let versioned_old = app_dir.join("MyScheduleApp-v0.1.0-windows-x64.exe");
+    let versioned_new = app_dir.join("MyScheduleApp-v0.1.1-windows-x64.exe");
+    fs::write(&versioned_old, b"OLD_VERSIONED_EXE").expect("write old versioned exe");
+
+    let output2 = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-File",
+        ])
+        .arg(&script_path)
+        .arg("-AppDir")
+        .arg(&app_dir)
+        .arg("-TargetExe")
+        .arg(&versioned_old)
+        .arg("-NoLaunch")
+        .output()
+        .expect("execute apply-update.ps1 for versioned exe");
+
+    assert!(
+        output2.status.success(),
+        "versioned apply-update.ps1 failed: {}",
+        String::from_utf8_lossy(&output2.stderr)
+    );
+    assert!(!versioned_old.exists(), "old v0.1.0 exe should be removed");
+    assert_eq!(fs::read(&versioned_new).unwrap(), b"NEW_WINDOWS_EXE_V0_1_1");
+    assert_eq!(fs::read(&user_db).unwrap(), b"USER_DB_MUST_SURVIVE");
+}
+
+#[cfg(unix)]
+#[test]
+fn linux_apply_update_script_renames_versioned_appimage_and_preserves_unversioned() {
+    let temp = TestDir::new("linux_sh_exec");
+    let app_dir = temp.path().join("My Schedule App");
+    let data_dir = app_dir.join("data");
+    let staged_dir = data_dir.join("updates").join("staged").join("v0.1.1");
+    fs::create_dir_all(&staged_dir).expect("create staged dir");
+
+    let user_db = data_dir.join("database.sqlite");
+    fs::write(&user_db, b"USER_DB_MUST_SURVIVE").expect("write user db");
+
+    let artifact_name = "MyScheduleApp-v0.1.1-linux-x86_64.AppImage";
+    fs::write(staged_dir.join(artifact_name), b"NEW_APPIMAGE_V0_1_1")
+        .expect("write staged appimage");
+
+    let (script_name, script_body) = platform::build_update_apply_script_with_version(
+        "linux-x86_64",
+        artifact_name,
+        Some("0.1.1"),
+    );
+    let script_path = staged_dir.join(script_name);
+    fs::write(&script_path, script_body).expect("write apply-update.sh");
+
+    // 1. Versioned filename is updated from v0.1.0 -> v0.1.1 and old file removed
+    let old_appimage = app_dir.join("MyScheduleApp-v0.1.0-linux-x86_64.AppImage");
+    let new_appimage = app_dir.join("MyScheduleApp-v0.1.1-linux-x86_64.AppImage");
+    fs::write(&old_appimage, b"OLD_APPIMAGE_V0_1_0").expect("write old appimage");
+
+    let output = std::process::Command::new("bash")
+        .arg(&script_path)
+        .arg(&old_appimage)
+        .arg("0")
+        .env("MY_SCHEDULE_UPDATE_NO_LAUNCH", "1")
+        .output()
+        .expect("run apply-update.sh");
+
+    assert!(
+        output.status.success(),
+        "apply-update.sh failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !old_appimage.exists(),
+        "old v0.1.0 AppImage should be removed"
+    );
+    assert_eq!(fs::read(&new_appimage).unwrap(), b"NEW_APPIMAGE_V0_1_1");
+    assert_eq!(fs::read(&user_db).unwrap(), b"USER_DB_MUST_SURVIVE");
+
+    // 2. Unversioned filename is preserved in-place
+    let unversioned = app_dir.join("MyScheduleApp.AppImage");
+    fs::write(&unversioned, b"OLD_UNVERSIONED").expect("write unversioned");
+
+    let output2 = std::process::Command::new("bash")
+        .arg(&script_path)
+        .arg(&unversioned)
+        .arg("0")
+        .env("MY_SCHEDULE_UPDATE_NO_LAUNCH", "1")
+        .output()
+        .expect("run apply-update.sh unversioned");
+
+    assert!(
+        output2.status.success(),
+        "unversioned apply-update.sh failed: {}",
+        String::from_utf8_lossy(&output2.stderr)
+    );
+    assert_eq!(fs::read(&unversioned).unwrap(), b"NEW_APPIMAGE_V0_1_1");
+    assert_eq!(fs::read(&user_db).unwrap(), b"USER_DB_MUST_SURVIVE");
+}
