@@ -5,6 +5,7 @@ import { DateTimeLocalPicker } from "@/components/shared/DateTimeLocalPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { formatDuration } from "@/features/services/validation";
 import { useTranslation } from "@/i18n";
 import {
@@ -579,18 +580,26 @@ export function AppointmentFormDialog({
               <p className="text-xs text-muted-foreground">
                 {t("appointments.dstHint")}
               </p>
-              <select
+              <Select
                 id="dst-choice"
+                aria-label={t("appointments.dstTitle")}
                 value={dstChoice}
-                onChange={(e) =>
-                  setDstChoice(e.target.value as DstDisambiguation | "")
-                }
-                className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm text-foreground"
-              >
-                <option value="">{t("appointments.dstChoose")}</option>
-                <option value="earlier">{t("appointments.dstEarlier")}</option>
-                <option value="later">{t("appointments.dstLater")}</option>
-              </select>
+                options={[
+                  {
+                    value: "" as DstDisambiguation | "",
+                    label: t("appointments.dstChoose"),
+                  },
+                  {
+                    value: "earlier" as DstDisambiguation | "",
+                    label: t("appointments.dstEarlier"),
+                  },
+                  {
+                    value: "later" as DstDisambiguation | "",
+                    label: t("appointments.dstLater"),
+                  },
+                ]}
+                onChange={(next) => setDstChoice(next)}
+              />
             </div>
           )}
 
@@ -638,25 +647,26 @@ export function AppointmentFormDialog({
                   {t("common.optional")}
                 </span>
               </Label>
-              <select
+              <Select
                 id="appt-plan"
+                aria-label={t("appointments.sessionPlanLabel")}
                 value={sessionPlanId}
-                onChange={(e) => setSessionPlanId(e.target.value)}
-                className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm text-foreground shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="">
-                  {t("appointments.singleAppointmentOption")}
-                </option>
-                {clientPlans.map((plan) => (
-                  <option key={plan.id} value={plan.id}>
-                    {t("appointments.planProgressOption", {
+                options={[
+                  {
+                    value: "",
+                    label: t("appointments.singleAppointmentOption"),
+                  },
+                  ...clientPlans.map((plan) => ({
+                    value: plan.id,
+                    label: t("appointments.planProgressOption", {
                       title: plan.title,
                       completed: plan.linked_completed,
                       planned: plan.planned_sessions,
-                    })}
-                  </option>
-                ))}
-              </select>
+                    }),
+                  })),
+                ]}
+                onChange={(next) => setSessionPlanId(next)}
+              />
             </div>
           )}
 

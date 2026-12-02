@@ -116,12 +116,12 @@ export function DayView({ dayYmd, todayYmd, appointments }: DayViewProps) {
                 <div className="border-r border-border px-3 py-2 text-right text-xs font-medium tabular-nums text-muted-foreground bg-muted/15">
                   {hourLabel}
                 </div>
-                <div className="p-2">
+                <div className="p-2 min-w-0">
                   {slotItems.length > 0 && (
                     <div
                       className={`grid gap-2 ${
                         slotItems.length > 1
-                          ? "grid-cols-1 md:grid-cols-2"
+                          ? "grid-cols-1 lg:grid-cols-2"
                           : "grid-cols-1"
                       }`}
                     >

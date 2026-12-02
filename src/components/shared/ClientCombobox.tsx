@@ -80,6 +80,7 @@ export function ClientCombobox({
           ref={inputRef}
           id={id}
           type="text"
+          autoComplete="off"
           role="combobox"
           aria-expanded={open}
           aria-controls={`${id}-listbox`}

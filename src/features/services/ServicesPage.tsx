@@ -15,6 +15,7 @@ import {
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { useTranslation } from "@/i18n";
 import { extractErrorMessage } from "@/services/business";
 import type {
@@ -224,20 +225,28 @@ export function ServicesPage() {
             />
           </div>
 
-          <select
+          <Select
             aria-label="Sort services"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as ServiceSortBy)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <option value="name_asc">{t("services.sortNameAsc")}</option>
-            <option value="name_desc">{t("services.sortNameDesc")}</option>
-            <option value="duration_asc">{t("services.sortShortest")}</option>
-            <option value="duration_desc">{t("services.sortLongest")}</option>
-            <option value="recently_updated">
-              {t("services.sortRecentlyUpdated")}
-            </option>
-          </select>
+            options={[
+              { value: "name_asc" as ServiceSortBy, label: t("services.sortNameAsc") },
+              { value: "name_desc" as ServiceSortBy, label: t("services.sortNameDesc") },
+              {
+                value: "duration_asc" as ServiceSortBy,
+                label: t("services.sortShortest"),
+              },
+              {
+                value: "duration_desc" as ServiceSortBy,
+                label: t("services.sortLongest"),
+              },
+              {
+                value: "recently_updated" as ServiceSortBy,
+                label: t("services.sortRecentlyUpdated"),
+              },
+            ]}
+            onChange={(next) => setSortBy(next)}
+            className="w-full sm:w-44 shrink-0"
+          />
         </div>
       </div>
 

@@ -5,6 +5,7 @@ import {
   Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { useTranslation } from "@/i18n";
 import type { AppointmentStatus } from "@/services/appointments";
 import type { CalendarView } from "@/services/calendar";
@@ -72,8 +73,8 @@ export function CalendarToolbar({
         </Button>
       </div>
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <div className="inline-flex items-center rounded-md border border-border bg-background p-0.5">
             <Button
               type="button"
@@ -133,20 +134,14 @@ export function CalendarToolbar({
             />
           </label>
 
-          <select
+          <Select
+            size="sm"
             aria-label={t("calendar.filterByStatus")}
             value={statusFilter}
-            onChange={(e) =>
-              onStatusFilterChange(e.target.value as AppointmentStatus | "all")
-            }
-            className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {statusOptions.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            options={statusOptions}
+            onChange={(next) => onStatusFilterChange(next)}
+            className="min-w-[140px]"
+          />
 
           <div
             role="group"

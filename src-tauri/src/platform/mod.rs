@@ -32,6 +32,20 @@ pub fn runtime_executable_dir() -> Option<PathBuf> {
     }
 }
 
+/// Initializes OS-specific desktop notification prerequisites on app startup.
+/// On Windows portable builds, registers the per-user AppUserModelID (`HKCU`) and icon
+/// so Windows 10/11 delivers WinRT toast notifications without requiring an installer.
+pub fn initialize_os_notifications(app_handle: &AppHandle, data_dir: &Path) {
+    #[cfg(target_os = "windows")]
+    {
+        windows::notifications::ensure_aumid_registered(app_handle, Some(data_dir));
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app_handle, data_dir);
+    }
+}
+
 /// Dispatches desktop notification delivery to the active OS module.
 pub fn send_os_notification(
     app_handle: &AppHandle,

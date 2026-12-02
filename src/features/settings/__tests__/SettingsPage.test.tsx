@@ -144,9 +144,9 @@ describe("SettingsPage", () => {
     renderSettings();
 
     // 1. Business tab: changing timezone requires explicit confirmation dialog
-    await user.selectOptions(
-      screen.getByLabelText(/Business Time Zone/i),
-      "America/New_York"
+    await user.click(screen.getByLabelText(/Business Time Zone/i));
+    await user.click(
+      screen.getByRole("option", { name: /America\/New_York/i })
     );
     await user.click(
       screen.getByRole("button", { name: /Save Business Details/i })

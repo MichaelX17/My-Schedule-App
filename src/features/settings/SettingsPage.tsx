@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
@@ -28,6 +28,7 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { BackupsExportsPanel } from "@/features/backups/BackupsExportsPage";
 import {
@@ -233,15 +234,21 @@ export function SettingsPage() {
   const retentionInput =
     retentionDraft ?? String(appSettings?.auto_backup_retention ?? 30);
 
-  const timezones = useMemo(
-    () => getAvailableTimezones(business?.timezone),
+  const timezoneOptions = useMemo(
+    () =>
+      getAvailableTimezones(business?.timezone).map((tz) => ({
+        value: tz,
+        label: formatFriendlyTimezone(tz),
+      })),
     [business?.timezone]
   );
 
   const {
+    control,
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors, isDirty },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
@@ -258,6 +265,8 @@ export function SettingsPage() {
       timezone: business?.timezone ?? "UTC",
     },
   });
+
+  const watchedTimezone = useWatch({ control, name: "timezone" });
 
   useEffect(() => {
     if (business) {
@@ -314,7 +323,13 @@ export function SettingsPage() {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!ALLOWED_LOGO_TYPES.includes(file.type)) {
+    const lowerName = file.name.toLowerCase();
+    const isAllowedExt =
+      lowerName.endsWith(".png") ||
+      lowerName.endsWith(".jpg") ||
+      lowerName.endsWith(".jpeg") ||
+      lowerName.endsWith(".webp");
+    if (!ALLOWED_LOGO_TYPES.includes(file.type) && !isAllowedExt) {
       setErrorMessage(t("onboarding.logoTypeError"));
       return;
     }
@@ -561,17 +576,21 @@ export function SettingsPage() {
                 <Label htmlFor="settings-timezone">
                   {t("settings.businessTimezone")} *
                 </Label>
-                <select
+                <Select
                   id="settings-timezone"
-                  {...register("timezone")}
-                  className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {timezones.map((tz) => (
-                    <option key={tz} value={tz}>
-                      {formatFriendlyTimezone(tz)}
-                    </option>
-                  ))}
-                </select>
+                  aria-label={t("settings.businessTimezone")}
+                  aria-invalid={Boolean(errors.timezone)}
+                  value={watchedTimezone}
+                  options={timezoneOptions}
+                  onChange={(nextTz) =>
+                    setValue("timezone", nextTz, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                  searchable
+                  searchPlaceholder={t("onboarding.timezoneSearchPlaceholder")}
+                />
                 {errors.timezone && (
                   <p className="text-xs text-destructive">
                     {errors.timezone.message}

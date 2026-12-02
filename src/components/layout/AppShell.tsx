@@ -67,7 +67,7 @@ export function AppShell() {
 
   return (
     <div className="h-screen overflow-hidden bg-background text-foreground flex flex-col sm:flex-row">
-      <aside className="w-full sm:w-64 shrink-0 sm:h-full border-b sm:border-b-0 sm:border-r border-border bg-card flex flex-col overflow-hidden">
+      <aside className="w-full sm:w-56 xl:w-64 shrink-0 sm:h-full border-b sm:border-b-0 sm:border-r border-border bg-card flex flex-col overflow-hidden">
         <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 border-b border-border">
           <div className="flex items-center gap-2.5 min-w-0">
             {logo ? (

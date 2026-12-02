@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { formatFriendlyTime } from "@/lib/dateTimeFormat";
 import { useThemeStore } from "@/stores/theme.store";
 
@@ -60,8 +61,12 @@ export function DateTimeLocalPicker({
   const { date, hm } = parseDateTimeLocal(value);
 
   const timeOptions = useMemo(
-    () => buildTimeOptions(stepMinutes, hm),
-    [stepMinutes, hm]
+    () =>
+      buildTimeOptions(stepMinutes, hm).map((slot) => ({
+        value: slot,
+        label: formatFriendlyTime(slot, use24Hour),
+      })),
+    [stepMinutes, hm, use24Hour]
   );
 
   const emit = (nextDate: string, nextHm: string) => {
@@ -92,19 +97,14 @@ export function DateTimeLocalPicker({
           onChange={(e) => emit(e.target.value, hm)}
           className="min-w-0 flex-1"
         />
-        <select
+        <Select
           id={`${id}-time`}
           aria-label={`${label} Time`}
           value={hm}
-          onChange={(e) => emit(date, e.target.value)}
-          className="h-9 w-full sm:w-36 shrink-0 rounded-lg border border-input bg-card px-3 text-sm text-foreground shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {timeOptions.map((slot) => (
-            <option key={slot} value={slot}>
-              {formatFriendlyTime(slot, use24Hour)}
-            </option>
-          ))}
-        </select>
+          options={timeOptions}
+          onChange={(nextHm) => emit(date, nextHm)}
+          className="w-full sm:w-36 shrink-0"
+        />
       </div>
     </div>
   );

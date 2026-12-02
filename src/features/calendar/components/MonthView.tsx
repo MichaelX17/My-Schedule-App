@@ -46,12 +46,12 @@ export function MonthView({
       aria-label="Month schedule"
       className="rounded-xl border border-border bg-card overflow-x-auto"
     >
-      <div className="min-w-[820px]">
+      <div className="min-w-[680px]">
         <div className="grid grid-cols-7 bg-muted/30 shadow-[0_1px_0_rgb(128_128_128/0.12)]">
           {weekdayColumns.map((label) => (
             <div
               key={label}
-              className="px-2 py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+              className="px-1.5 xl:px-2 py-2 xl:py-2.5 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground"
             >
               {label}
             </div>
@@ -71,7 +71,7 @@ export function MonthView({
             return (
               <div
                 key={dayYmd}
-                className={`min-h-32 border-b border-r border-[rgb(128_128_128/0.12)] p-2 flex flex-col gap-1.5 min-w-0 ${
+                className={`min-h-24 lg:min-h-28 xl:min-h-32 border-b border-r border-[rgb(128_128_128/0.12)] p-1.5 xl:p-2 flex flex-col gap-1 xl:gap-1.5 min-w-0 overflow-hidden ${
                   inCurrentMonth
                     ? "bg-card"
                     : "bg-muted/30 text-muted-foreground"

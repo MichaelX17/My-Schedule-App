@@ -140,20 +140,20 @@ export function AppointmentEventCard({
         to={`/appointments/${appointment.id}`}
         aria-label={ariaLabel}
         title={tooltipText}
-        className={`group block w-full rounded-md px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${status.cardClasses}`}
+        className={`group block w-full min-w-0 overflow-hidden rounded-md px-1.5 py-1 xl:px-2 xl:py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${status.cardClasses}`}
       >
-        <div className="flex items-center justify-between gap-1 min-w-0">
-          <span className="inline-flex items-center gap-1 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5 min-w-0">
+          <span className="inline-flex items-center gap-1 min-w-0 max-w-full">
             <StatusIcon
               className={`size-3 shrink-0 ${status.iconClasses}`}
               aria-hidden="true"
             />
-            <span className="text-[11px] font-semibold tabular-nums text-foreground/80 whitespace-nowrap">
+            <span className="text-[11px] font-semibold leading-tight tabular-nums text-foreground/80 truncate">
               {startTime}
             </span>
           </span>
           {durationLabel && (
-            <span className="text-[10px] tabular-nums text-muted-foreground whitespace-nowrap shrink-0">
+            <span className="text-[10px] leading-tight tabular-nums text-muted-foreground whitespace-nowrap shrink-0">
               {durationLabel}
             </span>
           )}
@@ -180,14 +180,14 @@ export function AppointmentEventCard({
         to={`/appointments/${appointment.id}`}
         aria-label={ariaLabel}
         title={tooltipText}
-        className={`group block w-full rounded-lg p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${status.cardClasses}`}
+        className={`group block w-full min-w-0 overflow-hidden rounded-lg p-2 xl:p-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${status.cardClasses}`}
       >
-        <div className="flex items-center justify-between gap-1.5 min-w-0">
-          <span className="text-[11px] font-semibold tabular-nums text-foreground/80 whitespace-nowrap">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5 min-w-0">
+          <span className="text-[11px] font-semibold leading-tight tabular-nums text-foreground/85 break-words min-w-0">
             {timeLabel}
           </span>
           {durationLabel && (
-            <span className="text-[10px] font-medium tabular-nums text-muted-foreground whitespace-nowrap shrink-0">
+            <span className="text-[10px] font-medium leading-tight tabular-nums text-muted-foreground whitespace-nowrap shrink-0">
               {durationLabel}
             </span>
           )}
@@ -207,16 +207,16 @@ export function AppointmentEventCard({
           </p>
         )}
 
-        <div className="mt-2 flex flex-wrap items-center gap-1">
+        <div className="mt-2 flex flex-wrap items-center gap-1 min-w-0">
           <span
-            className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap ${status.badgeClasses}`}
+            className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap max-w-full ${status.badgeClasses}`}
           >
             <StatusIcon className="size-2.5 shrink-0" aria-hidden="true" />
-            <span>{status.shortLabel}</span>
+            <span className="truncate">{status.shortLabel}</span>
           </span>
           {appointment.session_plan_title && (
             <span
-              className="inline-flex items-center gap-1 rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground max-w-full"
+              className="inline-flex items-center gap-1 rounded-full bg-background/70 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground max-w-full min-w-0"
               title={appointment.session_plan_title}
             >
               <FolderKanban className="size-2.5 shrink-0" aria-hidden="true" />
@@ -233,7 +233,7 @@ export function AppointmentEventCard({
       to={`/appointments/${appointment.id}`}
       aria-label={ariaLabel}
       title={tooltipText}
-      className={`group block w-full rounded-lg p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${status.cardClasses}`}
+      className={`group block w-full min-w-0 overflow-hidden rounded-lg p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${status.cardClasses}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">

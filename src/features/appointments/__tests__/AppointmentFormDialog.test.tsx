@@ -57,11 +57,9 @@ describe("AppointmentFormDialog", () => {
     await user.type(screen.getByLabelText(/Full Name/i), "Lucia Gomez");
     await user.type(screen.getByLabelText(/Notes/i), "First visit");
 
-    // Set explicit start time using the friendly 15-minute time selector
-    await user.selectOptions(
-      screen.getByLabelText(/Date & Start Time Time/i),
-      "14:30"
-    );
+    // Set explicit start time using the stylized 15-minute time selector
+    await user.click(screen.getByLabelText(/Date & Start Time Time/i));
+    await user.click(screen.getByRole("option", { name: "2:30 PM" }));
 
     await user.click(
       screen.getByRole("button", { name: "Schedule Appointment" })

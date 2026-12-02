@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { LANGUAGE_OPTIONS, useTranslation } from "@/i18n";
 import { formatFriendlyTimezone } from "@/lib/dateTimeFormat";
 import {
@@ -25,6 +26,28 @@ import { useCreateBusinessProfile } from "./hooks/useBusinessProfile";
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+function resolveLogoMimeType(file: File): string | null {
+  if (ALLOWED_LOGO_TYPES.includes(file.type)) {
+    return file.type;
+  }
+  const lowerName = file.name.toLowerCase();
+  if (lowerName.endsWith(".png")) return "image/png";
+  if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) {
+    return "image/jpeg";
+  }
+  if (lowerName.endsWith(".webp")) return "image/webp";
+  return null;
+}
+
+function bytesToDataUrl(bytes: Uint8Array, mimeType: string): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return `data:${mimeType};base64,${btoa(binary)}`;
+}
 
 const onboardingSchema = z.object({
   name: z
@@ -68,7 +91,6 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
   const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [tzFilter, setTzFilter] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const createProfile = useCreateBusinessProfile();
@@ -107,16 +129,14 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
     name: ["name", "timezone"],
   });
 
-  const allTimezones = useMemo(
-    () => getAvailableTimezones(defaultTz),
+  const timezoneOptions = useMemo(
+    () =>
+      getAvailableTimezones(defaultTz).map((tz) => ({
+        value: tz,
+        label: formatFriendlyTimezone(tz),
+      })),
     [defaultTz]
   );
-
-  const filteredTimezones = useMemo(() => {
-    const query = tzFilter.trim().toLowerCase();
-    if (!query) return allTimezones;
-    return allTimezones.filter((tz) => tz.toLowerCase().includes(query));
-  }, [allTimezones, tzFilter]);
 
   const handleLogoFileChange = async (
     event: React.ChangeEvent<HTMLInputElement>
@@ -125,7 +145,8 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    if (!ALLOWED_LOGO_TYPES.includes(file.type)) {
+    const mimeType = resolveLogoMimeType(file);
+    if (!mimeType) {
       setLogoError(t("onboarding.logoTypeError"));
       event.target.value = "";
       return;
@@ -138,19 +159,13 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
     }
 
     const buffer = await file.arrayBuffer();
-    const bytes = Array.from(new Uint8Array(buffer));
-    setLogoBytes(bytes);
-
-    if (logoPreviewUrl) {
-      URL.revokeObjectURL(logoPreviewUrl);
-    }
-    setLogoPreviewUrl(URL.createObjectURL(file));
+    const uint8 = new Uint8Array(buffer);
+    setLogoBytes(Array.from(uint8));
+    // Use an inline data: URL (allowed by CSP on both Windows WebView2 and Linux WebKitGTK)
+    setLogoPreviewUrl(bytesToDataUrl(uint8, mimeType));
   };
 
   const handleClearLogo = () => {
-    if (logoPreviewUrl) {
-      URL.revokeObjectURL(logoPreviewUrl);
-    }
     setLogoPreviewUrl(null);
     setLogoBytes(null);
     setLogoError(null);
@@ -479,7 +494,7 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
           {step === 2 && (
             <div className="space-y-5">
               <div className="space-y-2">
-                <Label htmlFor="timezone-filter">
+                <Label htmlFor="timezone">
                   {t("onboarding.timezoneLabel")}{" "}
                   <span className="text-destructive">*</span>
                 </Label>
@@ -491,25 +506,18 @@ export function OnboardingWizard({ detectedTimezone }: OnboardingWizardProps) {
                   . {t("onboarding.timezoneHelp")}
                 </p>
 
-                <Input
-                  id="timezone-filter"
-                  placeholder={t("onboarding.timezoneSearchPlaceholder")}
-                  value={tzFilter}
-                  onChange={(e) => setTzFilter(e.target.value)}
-                />
-
-                <select
+                <Select
                   id="timezone"
                   aria-label={t("onboarding.timezoneLabel")}
-                  className="flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1 text-sm text-foreground shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  {...register("timezone")}
-                >
-                  {filteredTimezones.map((tz) => (
-                    <option key={tz} value={tz}>
-                      {formatFriendlyTimezone(tz)}
-                    </option>
-                  ))}
-                </select>
+                  aria-invalid={Boolean(errors.timezone)}
+                  value={watchedTimezone}
+                  options={timezoneOptions}
+                  onChange={(nextTz) =>
+                    setValue("timezone", nextTz, { shouldValidate: true })
+                  }
+                  searchable
+                  searchPlaceholder={t("onboarding.timezoneSearchPlaceholder")}
+                />
                 {errors.timezone && (
                   <p className="text-xs text-destructive" role="alert">
                     {errors.timezone.message}

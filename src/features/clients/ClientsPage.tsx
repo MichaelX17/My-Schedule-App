@@ -13,6 +13,7 @@ import {
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { useTranslation } from "@/i18n";
 import { extractErrorMessage } from "@/services/business";
 import type { ClientArchiveFilter, ClientSortBy } from "@/services/clients";
@@ -155,19 +156,21 @@ export function ClientsPage() {
             />
           </div>
 
-          <select
+          <Select
             aria-label="Sort clients"
             value={sortBy}
-            onChange={(e) => handleSortChange(e.target.value as ClientSortBy)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <option value="name_asc">{t("clients.sortNameAsc")}</option>
-            <option value="name_desc">{t("clients.sortNameDesc")}</option>
-            <option value="recently_updated">
-              {t("clients.sortRecentlyUpdated")}
-            </option>
-            <option value="newest">{t("clients.sortNewest")}</option>
-          </select>
+            options={[
+              { value: "name_asc" as ClientSortBy, label: t("clients.sortNameAsc") },
+              { value: "name_desc" as ClientSortBy, label: t("clients.sortNameDesc") },
+              {
+                value: "recently_updated" as ClientSortBy,
+                label: t("clients.sortRecentlyUpdated"),
+              },
+              { value: "newest" as ClientSortBy, label: t("clients.sortNewest") },
+            ]}
+            onChange={(next) => handleSortChange(next)}
+            className="w-full sm:w-44 shrink-0"
+          />
         </div>
       </div>
 

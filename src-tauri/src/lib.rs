@@ -157,6 +157,8 @@ pub fn run() {
                 "Storage paths resolved"
             );
 
+            platform::initialize_os_notifications(app.handle(), &resolved_storage.paths.data_dir);
+
             let (db, _health) = tauri::async_runtime::block_on(database::initialize(
                 &resolved_storage.paths.database_path,
             ))
